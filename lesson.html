@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الدرس — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a><a href="account.html">كورساتي</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <div id="lessonBox"><p class="empty">جاري تحميل الدرس...</p></div>
+  <div id="playerBox" style="margin-top:18px"></div>
+  <h3 style="margin-top:28px">دروس الكورس</h3>
+  <div id="sideList"></div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const id = new URLSearchParams(location.search).get('id');
+  if (!id) { $('#lessonBox').innerHTML = '<p class="empty">محددتش درس.</p>'; return; }
+
+  const { data: lesson } = await sb.from('lessons').select('*, courses(id,title)').eq('id', id).single();
+  if (!lesson) { $('#lessonBox').innerHTML = '<p class="empty">الدرس ده مش موجود.</p>'; return; }
+  const course = lesson.courses;
+
+  const { data: lessons } = await sb.from('lessons').select('*').eq('course_id', course.id).order('sort_order').order('created_at');
+  const access = lesson.is_free || await canAccess(course.id);
+  const done = await myDoneLessonIds();
+  const user = await currentUser();
+
+  $('#lessonBox').innerHTML =
+    '<p class="muted"><a href="course.html?id=' + course.id + '">← ' + esc(course.title) + '</a></p>' +
+    '<h1 style="margin:4px 0">' + esc(lesson.title) + '</h1>' +
+    (lesson.description ? '<p class="muted">' + esc(lesson.description) + '</p>' : '');
+
+  if (!access) {
+    $('#playerBox').innerHTML =
+      '<div class="notice danger"><b>🔒 الدرس ده مقفول.</b><br>الدرس ده مدفوع — اشترك في الكورس أو في الشامل عشان يتفتح لك.' +
+      '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">' +
+      '<a class="btn btn-primary" href="checkout.html?course=' + course.id + '">اشترك في الكورس</a>' +
+      '<a class="btn btn-accent" href="checkout.html?bundle=1">اشترك في الشامل</a></div></div>';
+  } else {
+    const embed = ytEmbed(lesson.video_url);
+    let html = '';
+    if (embed) {
+      html += '<div class="video-wrap"><iframe src="' + embed + '" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe></div>';
+    } else if (lesson.video_url) {
+      html += '<div class="notice"><a href="' + esc(lesson.video_url) + '" target="_blank" rel="noopener">فتح رابط الفيديو</a></div>';
+    } else {
+      html += '<div class="notice warn">لسه مفيش فيديو مرفوع للدرس ده.</div>';
+    }
+    if (lesson.pdf_url) {
+      html += '<p style="margin-top:14px"><a class="btn btn-outline" href="' + esc(lesson.pdf_url) + '" target="_blank" rel="noopener">📄 نزّل ملف الدرس (PDF)</a></p>';
+    }
+    if (user) {
+      const isDone = done.has(lesson.id);
+      html += '<p style="margin-top:14px"><button class="btn ' + (isDone ? 'btn-green' : 'btn-primary') + '" id="doneBtn">' +
+        (isDone ? '✓ تم — دوس عشان تلغي العلامة' : 'علّم الدرس كـ "تم" ✓') + '</button></p>';
+    }
+    const idx = lessons.findIndex(l => l.id === lesson.id);
+    const next = lessons[idx + 1];
+    if (next) {
+      html += '<p><a class="btn btn-outline" href="lesson.html?id=' + next.id + '">الدرس التالي: ' + esc(next.title) + ' ←</a></p>';
+    }
+    $('#playerBox').innerHTML = html;
+
+    const doneBtn = $('#doneBtn');
+    if (doneBtn) {
+      doneBtn.onclick = async () => {
+        const currentlyDone = done.has(lesson.id);
+        const { error } = await sb.from('progress').upsert(
+          { student_id: user.id, lesson_id: lesson.id, is_done: !currentlyDone },
+          { onConflict: 'student_id,lesson_id' }
+        );
+        if (error) { toast('مقدرناش نحفظ تقدمك: ' + error.message, 'err'); return; }
+        location.reload();
+      };
+    }
+  }
+
+  // قائمة دروس الكورس الجانبية
+  $('#sideList').innerHTML = lessons.map((l, i) => {
+    const open = l.is_free || access;
+    const isDone = done.has(l.id);
+    const inner =
+      '<span class="num">' + (isDone ? '✓' : (i + 1)) + '</span>' +
+      '<span class="title">' + esc(l.title) + '</span>' +
+      (l.is_free ? '<span class="badge badge-free">مجاني</span>' : '') +
+      (open ? '' : '<span class="badge badge-lock">🔒</span>');
+    const cls = 'lesson-row' + (isDone ? ' done' : '') + (open ? '' : ' locked') + (l.id === lesson.id ? ' current' : '');
+    return open
+      ? '<a href="lesson.html?id=' + l.id + '" style="color:inherit;text-decoration:none"><div class="' + cls + '">' + inner + '</div></a>'
+      : '<div class="' + cls + '">' + inner + '</div>';
+  }).join('');
+});
+</script>
+</body>
+</html>

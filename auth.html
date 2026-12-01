@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سجّل دخول — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <div class="form-box card">
+    <h2 style="margin-top:0">سجّل دخول</h2>
+    <button class="btn btn-primary btn-block" id="googleBtn" type="button">ادخل بحساب جوجل</button>
+    <p class="muted small" style="text-align:center">أو بالإيميل وكلمة السر</p>
+
+    <div class="tabs" style="justify-content:center">
+      <button type="button" id="tabLogin" class="active">دخول</button>
+      <button type="button" id="tabSignup">حساب جديد</button>
+    </div>
+
+    <form id="loginForm">
+      <div class="field"><label>الإيميل</label><input type="email" id="loginEmail" required dir="ltr" style="text-align:left"></div>
+      <div class="field"><label>كلمة السر</label><input type="password" id="loginPass" required></div>
+      <button class="btn btn-accent btn-block" type="submit">دخول</button>
+    </form>
+
+    <form id="signupForm" style="display:none">
+      <div class="field"><label>اسمك</label><input type="text" id="suName" required></div>
+      <div class="field"><label>الإيميل</label><input type="email" id="suEmail" required dir="ltr" style="text-align:left"></div>
+      <div class="field"><label>كلمة السر (6 حروف على الأقل)</label><input type="password" id="suPass" minlength="6" required></div>
+      <div class="field"><label>رقم الموبايل (اختياري)</label><input type="tel" id="suPhone" dir="ltr" style="text-align:left"></div>
+      <button class="btn btn-accent btn-block" type="submit">اعمل الحساب</button>
+      <p class="muted small">بإنك تعمل حساب فأنت موافق على <a href="privacy.html">سياسة الخصوصية وشروط الاستخدام</a>.</p>
+    </form>
+    <p id="authMsg" class="muted"></p>
+  </div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const u = await currentUser();
+  if (u) { location.href = 'account.html'; return; }
+
+  const tabLogin = $('#tabLogin'), tabSignup = $('#tabSignup');
+  tabLogin.onclick = () => { tabLogin.classList.add('active'); tabSignup.classList.remove('active'); $('#loginForm').style.display = ''; $('#signupForm').style.display = 'none'; };
+  tabSignup.onclick = () => { tabSignup.classList.add('active'); tabLogin.classList.remove('active'); $('#signupForm').style.display = ''; $('#loginForm').style.display = 'none'; };
+
+  $('#googleBtn').onclick = async () => {
+    const { error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: location.origin + location.pathname.replace('auth.html', '') + 'account.html' }
+    });
+    if (error) toast('مقدرناش ندخّلك بجوجل: ' + error.message, 'err');
+  };
+
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const { error } = await sb.auth.signInWithPassword({ email: $('#loginEmail').value.trim(), password: $('#loginPass').value });
+    if (error) { $('#authMsg').textContent = 'مقدرناش ندخّلك: اتأكد من الإيميل وكلمة السر.'; return; }
+    location.href = 'account.html';
+  };
+
+  $('#signupForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const email = $('#suEmail').value.trim();
+    const { data, error } = await sb.auth.signUp({
+      email,
+      password: $('#suPass').value,
+      options: { data: { full_name: $('#suName').value.trim(), phone: $('#suPhone').value.trim() } }
+    });
+    if (error) { $('#authMsg').textContent = 'مقدرناش نعمل الحساب: ' + error.message; return; }
+    if (data.user && !data.session) {
+      $('#authMsg').textContent = 'الحساب اتعمل! لو محتاج تأكيد إيميل، افتح رسالة التأكيد في بريدك وبعدين سجّل دخول.';
+      return;
+    }
+    location.href = 'account.html';
+  };
+});
+</script>
+</body>
+</html>

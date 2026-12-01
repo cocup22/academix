@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة الأدمن — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="account.html">حسابي</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <h1>لوحة الأدمن</h1>
+  <div id="adminGuard"><p class="empty">بنتأكد من صلاحياتك...</p></div>
+
+  <div id="adminBody" style="display:none">
+    <div class="tabs" id="tabs">
+      <button data-tab="courses" class="active">الكورسات</button>
+      <button data-tab="lessons">الدروس</button>
+      <button data-tab="prices">الأسعار</button>
+      <button data-tab="paysettings">إعدادات الدفع</button>
+      <button data-tab="requests">طلبات الدفع <span id="pendingCount"></span></button>
+      <button data-tab="subs">الاشتراكات</button>
+      <button data-tab="students">الطلاب</button>
+      <button data-tab="offline">الحضور الأوفلاين</button>
+    </div>
+
+    <!-- الكورسات -->
+    <section class="tab-pane active" id="pane-courses">
+      <div class="card">
+        <h3 id="courseFormTitle" style="margin-top:0">إضافة كورس جديد</h3>
+        <form id="courseForm">
+          <input type="hidden" id="cfId">
+          <div class="field"><label>اسم الكورس</label><input type="text" id="cfTitle" required placeholder="مثال: كورس الميزان"></div>
+          <div class="field"><label>الوصف</label><textarea id="cfDesc" placeholder="وصف مختصر عن الكورس..."></textarea></div>
+          <div class="field"><label>رابط صورة الغلاف (اختياري)</label><input type="url" id="cfCover" dir="ltr" style="text-align:left" placeholder="https://..."></div>
+          <div class="field"><label>ترتيب العرض</label><input type="number" id="cfOrder" value="0"></div>
+          <div class="field"><label><input type="checkbox" id="cfActive" checked> كورس نشط (ظاهر للطلاب)</label></div>
+          <button class="btn btn-primary" type="submit">حفظ الكورس</button>
+          <button class="btn btn-outline" type="button" id="cfCancel" style="display:none">إلغاء التعديل</button>
+        </form>
+      </div>
+      <div id="courseTable" style="margin-top:18px"></div>
+    </section>
+
+    <!-- الدروس -->
+    <section class="tab-pane" id="pane-lessons">
+      <div class="field"><label>اختار الكورس</label><select id="lessonCourseSelect"></select></div>
+      <div class="card">
+        <h3 id="lessonFormTitle" style="margin-top:0">إضافة درس</h3>
+        <form id="lessonForm">
+          <input type="hidden" id="lfId">
+          <div class="field"><label>عنوان الدرس</label><input type="text" id="lfTitle" required></div>
+          <div class="field"><label>الوصف</label><textarea id="lfDesc"></textarea></div>
+          <div class="field"><label>رابط فيديو يوتيوب</label><input type="url" id="lfVideo" dir="ltr" style="text-align:left" placeholder="https://www.youtube.com/watch?v=..."></div>
+          <div class="field"><label>رفع ملف PDF للدرس</label><input type="file" id="lfPdfFile" accept="application/pdf"></div>
+          <div class="field"><label>أو رابط PDF جاهز</label><input type="url" id="lfPdf" dir="ltr" style="text-align:left"></div>
+          <div class="field"><label>مدة الدرس بالدقائق (اختياري)</label><input type="number" id="lfDuration" min="0"></div>
+          <div class="field"><label>ترتيب العرض</label><input type="number" id="lfOrder" value="0"></div>
+          <div class="field"><label><input type="checkbox" id="lfFree"> درس مجاني (أول درس في الكورس بيبقى مجاني عادةً)</label></div>
+          <button class="btn btn-primary" type="submit">حفظ الدرس</button>
+          <button class="btn btn-outline" type="button" id="lfCancel" style="display:none">إلغاء التعديل</button>
+        </form>
+      </div>
+      <div id="lessonTable" style="margin-top:18px"></div>
+    </section>
+
+    <!-- الأسعار -->
+    <section class="tab-pane" id="pane-prices">
+      <div class="card">
+        <h3 style="margin-top:0">سعر كل كورس لوحده</h3>
+        <p class="muted">الأسعار دي هي اللي بتظهر للطلاب — عدّلها في أي وقت من هنا، من غير أي تعديل في الكود.</p>
+        <div id="priceList"></div>
+        <h3 style="margin-top:24px">سعر الشامل (كل الكورسات مع بعض)</h3>
+        <div class="field"><label>عنوان الباقة</label><input type="text" id="bundleTitle"></div>
+        <div class="field"><label>سعر الشامل (ج.م)</label><input type="number" id="bundlePrice" min="0" step="1"></div>
+        <button class="btn btn-primary" id="savePricesBtn">حفظ الأسعار</button>
+      </div>
+    </section>
+
+    <!-- إعدادات الدفع -->
+    <section class="tab-pane" id="pane-paysettings">
+      <div class="card">
+        <h3 style="margin-top:0">إعدادات الدفع اليدوي</h3>
+        <p class="muted">الرقم والطريقة دي اللي بتظهر للطلاب في صفحة الدفع.</p>
+        <div class="field"><label>طريقة الدفع المتاحة</label>
+          <select id="psMethod">
+            <option value="instapay">إنستا باي فقط</option>
+            <option value="vodafone">فودافون كاش فقط</option>
+            <option value="both">الاتنين (الطالب يختار)</option>
+          </select>
+        </div>
+        <div class="field"><label>رقم التحويل (إنستا باي / فودافون كاش)</label><input type="tel" id="psNumber" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx"></div>
+        <div class="field"><label>الاسم اللي بيظهر للطلاب (صاحب الرقم)</label><input type="text" id="psName"></div>
+        <div class="field"><label>مدة الاشتراك الافتراضية عند الموافقة (بالشهور)</label><input type="number" id="psMonths" min="1" value="1"></div>
+        <button class="btn btn-primary" id="savePayBtn">حفظ الإعدادات</button>
+      </div>
+    </section>
+
+    <!-- طلبات الدفع -->
+    <section class="tab-pane" id="pane-requests">
+      <div class="field"><label>عرض</label>
+        <select id="reqFilter"><option value="pending">المعلّق بس</option><option value="all">الكل</option></select>
+      </div>
+      <div id="reqTable"></div>
+    </section>
+
+    <!-- الاشتراكات -->
+    <section class="tab-pane" id="pane-subs">
+      <div id="subTable"></div>
+    </section>
+
+    <!-- الطلاب -->
+    <section class="tab-pane" id="pane-students">
+      <div id="studentTable"></div>
+    </section>
+
+    <!-- الأوفلاين -->
+    <section class="tab-pane" id="pane-offline">
+      <div class="field"><label>فلتر بالكورس</label><select id="offCourseFilter"><option value="">كل الكورسات</option></select></div>
+      <div id="offTable"></div>
+    </section>
+  </div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+let COURSES = [], SETTINGS = {};
+const addMonths = (date, m) => { const d = new Date(date); d.setMonth(d.getMonth() + Number(m)); return d; };
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const user = await requireAuth();
+  if (!user) return;
+  const profile = await currentProfile();
+  if (!profile || profile.role !== 'admin') {
+    $('#adminGuard').innerHTML = '<div class="notice danger"><b>الصفحة دي للأدمن بس.</b><br>حسابك الحالي (' + esc(profile ? profile.email : '') + ') مش أدمن. لو أنت صاحب المنصة، نفّذ أمر الـ SQL اللي في ملف README عشان تخلي حسابك أدمن.</div>';
+    return;
+  }
+  $('#adminGuard').style.display = 'none';
+  $('#adminBody').style.display = '';
+
+  $$('#tabs button').forEach(b => b.onclick = () => {
+    $$('#tabs button').forEach(x => x.classList.remove('active'));
+    $$('.tab-pane').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    $('#pane-' + b.dataset.tab).classList.add('active');
+  });
+
+  await loadAll();
+  bindCourseForm(); bindLessonForm(); bindPrices(); bindPaySettings();
+  $('#reqFilter').onchange = renderRequests;
+  $('#offCourseFilter').onchange = renderOffline;
+});
+
+async function loadAll() {
+  SETTINGS = await loadSettings(true);
+  const { data } = await sb.from('courses').select('*').order('sort_order').order('created_at');
+  COURSES = data || [];
+  renderCourses(); renderLessonCourseSelect(); renderLessons(); renderPricesTab(); renderPaySettingsTab();
+  renderRequests(); renderSubs(); renderStudents(); renderOffline();
+}
+
+/* ---------- الكورسات ---------- */
+function renderCourses() {
+  $('#courseTable').innerHTML = COURSES.length ? '<div class="table-wrap"><table><tr><th>الكورس</th><th>ترتيب</th><th>الحالة</th><th>إجراءات</th></tr>' +
+    COURSES.map(c => '<tr><td><b>' + esc(c.title) + '</b><br><span class="muted small">' + esc(c.description || '') + '</span></td><td>' + c.sort_order + '</td><td>' + (c.is_active ? 'نشط' : 'مخفي') + '</td><td><button class="btn btn-sm btn-outline" onclick="editCourse(\'' + c.id + '\')">تعديل</button> <button class="btn btn-sm btn-danger" onclick="deleteCourse(\'' + c.id + '\')">حذف</button></td></tr>').join('') + '</table></div>'
+    : '<p class="empty">مفيش كورسات — ضيف أول كورس من الفورم فوق.</p>';
+}
+function bindCourseForm() {
+  $('#courseForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const row = {
+      title: $('#cfTitle').value.trim(),
+      description: $('#cfDesc').value.trim(),
+      cover_url: $('#cfCover').value.trim() || null,
+      sort_order: Number($('#cfOrder').value || 0),
+      is_active: $('#cfActive').checked
+    };
+    const id = $('#cfId').value;
+    const { error } = id
+      ? await sb.from('courses').update(row).eq('id', id)
+      : await sb.from('courses').insert(row);
+    if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+    toast('تم حفظ الكورس ✓'); e.target.reset(); $('#cfId').value = ''; $('#cfActive').checked = true;
+    $('#courseFormTitle').textContent = 'إضافة كورس جديد'; $('#cfCancel').style.display = 'none';
+    await loadAll();
+  };
+  $('#cfCancel').onclick = () => { $('#courseForm').reset(); $('#cfId').value = ''; $('#cfActive').checked = true; $('#courseFormTitle').textContent = 'إضافة كورس جديد'; $('#cfCancel').style.display = 'none'; };
+}
+window.editCourse = (id) => {
+  const c = COURSES.find(x => x.id === id); if (!c) return;
+  $('#cfId').value = c.id; $('#cfTitle').value = c.title; $('#cfDesc').value = c.description || '';
+  $('#cfCover').value = c.cover_url || ''; $('#cfOrder').value = c.sort_order; $('#cfActive').checked = c.is_active;
+  $('#courseFormTitle').textContent = 'تعديل كورس: ' + c.title; $('#cfCancel').style.display = '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+window.deleteCourse = async (id) => {
+  if (!confirm('حذف الكورس ده هيمسح دروسه كمان. متأكد؟')) return;
+  const { error } = await sb.from('courses').delete().eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast('تم حذف الكورس'); await loadAll();
+};
+
+/* ---------- الدروس ---------- */
+function renderLessonCourseSelect() {
+  const sel = $('#lessonCourseSelect');
+  sel.innerHTML = COURSES.map(c => '<option value="' + c.id + '">' + esc(c.title) + '</option>').join('');
+  sel.onchange = renderLessons;
+  const off = $('#offCourseFilter');
+  off.innerHTML = '<option value="">كل الكورسات</option>' + COURSES.map(c => '<option value="' + c.id + '">' + esc(c.title) + '</option>').join('');
+}
+async function renderLessons() {
+  const cid = $('#lessonCourseSelect').value;
+  if (!cid) { $('#lessonTable').innerHTML = '<p class="empty">ضيف كورس الأول.</p>'; return; }
+  const { data } = await sb.from('lessons').select('*').eq('course_id', cid).order('sort_order').order('created_at');
+  const lessons = data || [];
+  window._lessons = lessons;
+  $('#lessonTable').innerHTML = lessons.length ? '<div class="table-wrap"><table><tr><th>#</th><th>الدرس</th><th>مجاني؟</th><th>إجراءات</th></tr>' +
+    lessons.map((l, i) => '<tr><td>' + (i + 1) + '</td><td><b>' + esc(l.title) + '</b><br><span class="muted small">' + (l.duration_minutes ? l.duration_minutes + ' دقيقة — ' : '') + (l.video_url ? '🎬 فيديو' : 'بدون فيديو') + (l.pdf_url ? ' • 📄 PDF' : '') + '</span></td>' +
+    '<td>' + (l.is_free ? '✅ مجاني' : '🔒 مدفوع') + '</td>' +
+    '<td><button class="btn btn-sm btn-outline" onclick="moveLesson(\'' + l.id + '\',-1)">↑</button> <button class="btn btn-sm btn-outline" onclick="moveLesson(\'' + l.id + '\',1)">↓</button> <button class="btn btn-sm btn-outline" onclick="toggleFree(\'' + l.id + '\',' + l.is_free + ')">' + (l.is_free ? 'اجعله مدفوع' : 'اجعله مجاني') + '</button> <button class="btn btn-sm btn-outline" onclick="editLesson(\'' + l.id + '\')">تعديل</button> <button class="btn btn-sm btn-danger" onclick="deleteLesson(\'' + l.id + '\')">حذف</button></td></tr>').join('') + '</table></div>'
+    : '<p class="empty">مفيش دروس في الكورس ده — ضيف أول درس.</p>';
+}
+function bindLessonForm() {
+  $('#lessonForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const cid = $('#lessonCourseSelect').value;
+    if (!cid) { toast('اختار كورس الأول', 'err'); return; }
+    let pdfUrl = $('#lfPdf').value.trim() || null;
+    const file = $('#lfPdfFile').files[0];
+    if (file) {
+      const path = cid + '/' + Date.now() + '-' + file.name.replace(/\s+/g, '_');
+      const { error: upErr } = await sb.storage.from('pdfs').upload(path, file);
+      if (upErr) { toast('مقدرناش نرفع الـ PDF: ' + upErr.message, 'err'); return; }
+      const { data: pub } = sb.storage.from('pdfs').getPublicUrl(path);
+      pdfUrl = pub.publicUrl;
+    }
+    const row = {
+      course_id: cid,
+      title: $('#lfTitle').value.trim(),
+      description: $('#lfDesc').value.trim(),
+      video_url: $('#lfVideo').value.trim(),
+      pdf_url: pdfUrl,
+      duration_minutes: $('#lfDuration').value ? Number($('#lfDuration').value) : null,
+      sort_order: Number($('#lfOrder').value || 0),
+      is_free: $('#lfFree').checked
+    };
+    const id = $('#lfId').value;
+    const { error } = id
+      ? await sb.from('lessons').update(row).eq('id', id)
+      : await sb.from('lessons').insert(row);
+    if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+    toast('تم حفظ الدرس ✓'); e.target.reset(); $('#lfId').value = '';
+    $('#lessonFormTitle').textContent = 'إضافة درس'; $('#lfCancel').style.display = 'none';
+    await renderLessons();
+  };
+  $('#lfCancel').onclick = () => { $('#lessonForm').reset(); $('#lfId').value = ''; $('#lessonFormTitle').textContent = 'إضافة درس'; $('#lfCancel').style.display = 'none'; };
+}
+window.editLesson = (id) => {
+  const l = (window._lessons || []).find(x => x.id === id); if (!l) return;
+  $('#lfId').value = l.id; $('#lfTitle').value = l.title; $('#lfDesc').value = l.description || '';
+  $('#lfVideo').value = l.video_url || ''; $('#lfPdf').value = l.pdf_url || '';
+  $('#lfDuration').value = l.duration_minutes || ''; $('#lfOrder').value = l.sort_order; $('#lfFree').checked = l.is_free;
+  $('#lessonFormTitle').textContent = 'تعديل درس: ' + l.title; $('#lfCancel').style.display = '';
+};
+window.deleteLesson = async (id) => {
+  if (!confirm('متأكد إنك عايز تحذف الدرس؟')) return;
+  const { error } = await sb.from('lessons').delete().eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast('تم حذف الدرس'); await renderLessons();
+};
+window.toggleFree = async (id, cur) => {
+  const { error } = await sb.from('lessons').update({ is_free: !cur }).eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  await renderLessons();
+};
+window.moveLesson = async (id, dir) => {
+  const lessons = window._lessons || [];
+  const i = lessons.findIndex(l => l.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= lessons.length) return;
+  const reordered = [...lessons];
+  [reordered[i], reordered[j]] = [reordered[j], reordered[i]];
+  // إعادة ترقيم كل الدروس حسب الترتيب الجديد (عشان الترتيب يشتغل حتى لو كانت القيم متساوية)
+  for (let k = 0; k < reordered.length; k++) {
+    await sb.from('lessons').update({ sort_order: k + 1 }).eq('id', reordered[k].id);
+  }
+  await renderLessons();
+};
+
+/* ---------- الأسعار ---------- */
+function renderPricesTab() {
+  $('#priceList').innerHTML = COURSES.map(c =>
+    '<div class="field"><label>' + esc(c.title) + ' (ج.م)</label>' +
+    '<input type="number" min="0" step="1" data-course-price="' + c.id + '" placeholder="0 = مجاني"></div>').join('') || '<p class="empty">مفيش كورسات.</p>';
+  getAllCoursePrices().then(map => {
+    $$('[data-course-price]').forEach(inp => { inp.value = map[inp.dataset.coursePrice] ?? ''; });
+  });
+  $('#bundleTitle').value = SETTINGS.bundle_title || 'الشامل — كل الكورسات';
+  $('#bundlePrice').value = SETTINGS.bundle_price_egp ?? '';
+}
+function bindPrices() {
+  $('#savePricesBtn').onclick = async () => {
+    for (const inp of $$('[data-course-price]')) {
+      const price = inp.value === '' ? 0 : Number(inp.value);
+      await sb.from('course_prices').upsert({ course_id: inp.dataset.coursePrice, price_egp: price });
+    }
+    await sb.from('settings').upsert({ key: 'bundle_title', value: $('#bundleTitle').value.trim() || 'الشامل — كل الكورسات' });
+    await sb.from('settings').upsert({ key: 'bundle_price_egp', value: Number($('#bundlePrice').value || 0) });
+    toast('تم حفظ الأسعار ✓'); await loadAll();
+  };
+}
+
+/* ---------- إعدادات الدفع ---------- */
+function renderPaySettingsTab() {
+  $('#psMethod').value = SETTINGS.payment_method || 'instapay';
+  $('#psNumber').value = SETTINGS.payment_number || '';
+  $('#psName').value = SETTINGS.payment_name || '';
+  $('#psMonths').value = SETTINGS.subscription_months ?? 1;
+}
+function bindPaySettings() {
+  $('#savePayBtn').onclick = async () => {
+    const num = $('#psNumber').value.trim();
+    if (num && !/^01[0-9]{9}$/.test(num)) { toast('رقم التحويل لازم يكون 11 رقم يبدأ بـ 01', 'err'); return; }
+    await sb.from('settings').upsert({ key: 'payment_method', value: $('#psMethod').value });
+    await sb.from('settings').upsert({ key: 'payment_number', value: num });
+    await sb.from('settings').upsert({ key: 'payment_name', value: $('#psName').value.trim() });
+    await sb.from('settings').upsert({ key: 'subscription_months', value: Number($('#psMonths').value || 1) });
+    toast('تم حفظ إعدادات الدفع ✓'); SETTINGS = await loadSettings(true);
+  };
+}
+
+/* ---------- طلبات الدفع ---------- */
+async function renderRequests() {
+  const filter = $('#reqFilter').value;
+  let q = sb.from('payment_requests').select('*, profiles!payment_requests_student_id_fkey(email,full_name)').order('created_at', { ascending: false });
+  if (filter === 'pending') q = q.eq('status', 'pending');
+  const { data } = await q;
+  const reqs = data || [];
+  const pendingN = reqs.filter(r => r.status === 'pending').length;
+  $('#pendingCount').textContent = filter === 'pending' && pendingN ? '(' + pendingN + ')' : '';
+  $('#reqTable').innerHTML = reqs.length ? '<div class="table-wrap"><table><tr><th>الطالب</th><th>الحاجة</th><th>المبلغ</th><th>الدفع</th><th>صورة التحويل</th><th>الحالة</th><th>إجراءات</th></tr>' +
+    await Promise.all(reqs.map(async r => {
+      let shot = '—';
+      if (r.screenshot_path) {
+        const { data: s } = await sb.storage.from('receipts').createSignedUrl(r.screenshot_path, 3600);
+        if (s) shot = '<a href="' + s.signedUrl + '" target="_blank" rel="noopener">عرض الصورة</a>';
+      }
+      const item = r.is_bundle ? (SETTINGS.bundle_title || 'الشامل') : (COURSES.find(c => c.id === r.course_id)?.title || '—');
+      const who = (r.profiles?.full_name || '') + ' — ' + (r.profiles?.email || '');
+      return '<tr><td>' + esc(who) + '<br><span class="muted small" dir="ltr">' + esc(r.sender_number) + '</span></td>' +
+        '<td>' + esc(item) + '</td><td>' + fmtEGP(r.amount_egp) + '</td><td>' + (r.method === 'vodafone' ? 'فودافون كاش' : 'إنستا باي') + '</td>' +
+        '<td>' + shot + '</td><td><span class="badge ' + (r.status === 'pending' ? 'badge-pending' : r.status === 'approved' ? 'badge-approved' : 'badge-rejected') + '">' + ({ pending: 'لسه بيتراجع', approved: 'مقبول', rejected: 'مرفوض' }[r.status] || r.status) + '</span>' + (r.admin_note ? '<br><span class="small muted">' + esc(r.admin_note) + '</span>' : '') + '</td>' +
+        '<td>' + (r.status === 'pending'
+          ? '<label class="small">المدة (شهر) <input type="number" min="1" value="' + (SETTINGS.subscription_months ?? 1) + '" id="months-' + r.id + '" style="width:64px"></label> ' +
+            '<button class="btn btn-sm btn-green" onclick="approveReq(\'' + r.id + '\')">قبول وتفعيل</button> ' +
+            '<button class="btn btn-sm btn-danger" onclick="rejectReq(\'' + r.id + '\')">رفض</button>'
+          : '<span class="muted small">' + fmtDate(r.reviewed_at) + '</span>') + '</td></tr>';
+    })).then(a => a.join('')) + '</table></div>'
+    : '<p class="empty">مفيش طلبات دفع' + (filter === 'pending' ? ' معلّقة' : '') + '.</p>';
+}
+window.approveReq = async (id) => {
+  const { data: req } = await sb.from('payment_requests').select('*').eq('id', id).single();
+  if (!req) return;
+  const months = Number(($('#months-' + id) || {}).value || SETTINGS.subscription_months || 1);
+  const now = new Date();
+  const { error: e1 } = await sb.from('subscriptions').insert({
+    student_id: req.student_id,
+    course_id: req.is_bundle ? null : req.course_id,
+    is_bundle: req.is_bundle,
+    status: 'active',
+    starts_at: now.toISOString(),
+    expires_at: addMonths(now, months).toISOString(),
+    payment_request_id: req.id
+  });
+  if (e1) { toast('حصلت مشكلة في تفعيل الاشتراك: ' + e1.message, 'err'); return; }
+  const { error: e2 } = await sb.from('payment_requests').update({ status: 'approved', reviewed_at: now.toISOString() }).eq('id', id);
+  if (e2) { toast('حصلت مشكلة: ' + e2.message, 'err'); return; }
+  toast('تم قبول الطلب وتفعيل الاشتراك ✓');
+  await loadAll();
+};
+window.rejectReq = async (id) => {
+  const note = prompt('سبب الرفض (اختياري — هيظهر للطالب):') || '';
+  const { error } = await sb.from('payment_requests').update({ status: 'rejected', admin_note: note, reviewed_at: new Date().toISOString() }).eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast('تم رفض الطلب'); await loadAll();
+};
+
+/* ---------- الاشتراكات ---------- */
+async function renderSubs() {
+  const { data } = await sb.from('subscriptions').select('*, profiles!subscriptions_student_id_fkey(email,full_name)').order('created_at', { ascending: false });
+  const subs = data || [];
+  const now = new Date();
+  $('#subTable').innerHTML = subs.length ? '<div class="table-wrap"><table><tr><th>الطالب</th><th>الحاجة</th><th>الحالة</th><th>من — إلى</th><th>إجراءات</th></tr>' +
+    subs.map(s => {
+      const active = s.status === 'active' && (!s.expires_at || new Date(s.expires_at) > now);
+      const item = s.is_bundle ? (SETTINGS.bundle_title || 'الشامل') : (COURSES.find(c => c.id === s.course_id)?.title || '—');
+      return '<tr><td>' + esc((s.profiles?.full_name || '') + ' — ' + (s.profiles?.email || '')) + '</td><td>' + esc(item) + '</td>' +
+        '<td><span class="badge ' + (active ? 'badge-active' : 'badge-expired') + '">' + (active ? 'شغال' : s.status === 'cancelled' ? 'ملغي' : 'منتهي') + '</span></td>' +
+        '<td class="small">' + fmtDate(s.starts_at) + ' — ' + fmtDate(s.expires_at) + '</td>' +
+        '<td>' + (s.status === 'active'
+          ? '<label class="small">+ <input type="number" min="1" value="1" id="ext-' + s.id + '" style="width:56px"> شهر</label> <button class="btn btn-sm btn-outline" onclick="extendSub(\'' + s.id + '\')">تمديد</button> <button class="btn btn-sm btn-danger" onclick="cancelSub(\'' + s.id + '\')">إلغاء</button>'
+          : '<span class="muted small">—</span>') + '</td></tr>';
+    }).join('') + '</table></div>'
+    : '<p class="empty">مفيش اشتراكات.</p>';
+}
+window.extendSub = async (id) => {
+  const months = Number(($('#ext-' + id) || {}).value || 1);
+  const { data: s } = await sb.from('subscriptions').select('expires_at').eq('id', id).single();
+  const base = s && s.expires_at && new Date(s.expires_at) > new Date() ? new Date(s.expires_at) : new Date();
+  const { error } = await sb.from('subscriptions').update({ expires_at: addMonths(base, months).toISOString(), status: 'active' }).eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast('تم تمديد الاشتراك ' + months + ' شهر ✓'); await loadAll();
+};
+window.cancelSub = async (id) => {
+  if (!confirm('متأكد من إلغاء الاشتراك ده؟ الطالب مش هيقدر يفتح الكورس.')) return;
+  const { error } = await sb.from('subscriptions').update({ status: 'cancelled' }).eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast('تم إلغاء الاشتراك'); await loadAll();
+};
+
+/* ---------- الطلاب ---------- */
+async function renderStudents() {
+  const { data } = await sb.from('profiles').select('*').order('created_at', { ascending: false });
+  const students = data || [];
+  $('#studentTable').innerHTML = students.length ? '<div class="table-wrap"><table><tr><th>الاسم</th><th>الإيميل</th><th>الموبايل</th><th>الدور</th><th>تاريخ التسجيل</th></tr>' +
+    students.map(p => '<tr><td>' + esc(p.full_name || '—') + '</td><td dir="ltr">' + esc(p.email) + '</td><td dir="ltr">' + esc(p.phone || '—') + '</td><td>' + (p.role === 'admin' ? 'أدمن' : 'طالب') + '</td><td>' + fmtDate(p.created_at) + '</td></tr>').join('') + '</table></div>'
+    : '<p class="empty">مفيش طلاب مسجّلين لسه.</p>';
+}
+
+/* ---------- الحضور الأوفلاين ---------- */
+async function renderOffline() {
+  const filter = $('#offCourseFilter').value;
+  let q = sb.from('offline_registrations').select('*, profiles!offline_registrations_student_id_fkey(email,full_name), courses(title)').order('created_at', { ascending: false });
+  if (filter) q = q.eq('course_id', filter);
+  const { data } = await q;
+  const regs = data || [];
+  $('#offTable').innerHTML = regs.length ? '<div class="table-wrap"><table><tr><th>الكورس</th><th>الطالب</th><th>الموبايل</th><th>ملاحظات</th><th>الحالة</th><th>إجراءات</th></tr>' +
+    regs.map(r => '<tr><td>' + esc(r.courses?.title || '—') + '</td><td>' + esc((r.profiles?.full_name || '') + ' — ' + (r.profiles?.email || '')) + '</td><td dir="ltr">' + esc(r.phone) + '</td><td>' + esc(r.notes || '—') + '</td>' +
+    '<td><span class="badge ' + (r.status === 'confirmed' ? 'badge-approved' : r.status === 'cancelled' ? 'badge-cancelled' : 'badge-pending') + '">' + ({ pending: 'معلّق', confirmed: 'مؤكد', cancelled: 'ملغي' }[r.status] || r.status) + '</span></td>' +
+    '<td>' + (r.status === 'pending'
+      ? '<button class="btn btn-sm btn-green" onclick="setOffStatus(\'' + r.id + '\',\'confirmed\')">تأكيد</button> <button class="btn btn-sm btn-danger" onclick="setOffStatus(\'' + r.id + '\',\'cancelled\')">إلغاء</button>'
+      : '<span class="muted small">' + fmtDate(r.created_at) + '</span>') + '</td></tr>').join('') + '</table></div>'
+    : '<p class="empty">مفيش تسجيلات أوفلاين' + (filter ? ' للكورس ده' : '') + '.</p>';
+}
+window.setOffStatus = async (id, status) => {
+  const { error } = await sb.from('offline_registrations').update({ status }).eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast(status === 'confirmed' ? 'تم تأكيد الحضور ✓' : 'تم إلغاء التسجيل');
+  await renderOffline();
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الكورس — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a><a href="account.html">كورساتي</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <div id="courseBox"><p class="empty">جاري تحميل الكورس...</p></div>
+
+  <h2>الدروس</h2>
+  <div id="lessonList"></div>
+
+  <div class="card" style="margin-top:22px">
+    <h3 style="margin-top:0">📍 عايز تحضر أوفلاين (حضور فعلي)؟</h3>
+    <p class="muted">سجّل رقمك وهنأكد عليك موعد ومكان الحضور. التسجيل الأوفلاين مالوش علاقة بالاشتراك الأونلاين.</p>
+    <form id="offlineForm">
+      <div class="field"><label>رقم الموبايل</label><input type="tel" id="offPhone" required dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx"></div>
+      <div class="field"><label>ملاحظات (اختياري — مثال: المحافظة أو الوقت المناسب)</label><input type="text" id="offNotes" placeholder="اكتب أي ملاحظة..."></div>
+      <button class="btn btn-primary" type="submit">سجّل حضور أوفلاين</button>
+    </form>
+    <p id="offMsg" class="muted"></p>
+  </div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+let COURSE = null, LESSONS = [], HAS_ACCESS = false;
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const id = new URLSearchParams(location.search).get('id');
+  if (!id) { $('#courseBox').innerHTML = '<p class="empty">محددتش كورس.</p>'; return; }
+
+  const { data: course } = await sb.from('courses').select('*').eq('id', id).single();
+  if (!course) { $('#courseBox').innerHTML = '<p class="empty">الكورس ده مش موجود.</p>'; return; }
+  COURSE = course;
+
+  const { data: lessons } = await sb.from('lessons').select('*').eq('course_id', id).order('sort_order').order('created_at');
+  LESSONS = lessons || [];
+  const price = await getCoursePrice(id);
+  HAS_ACCESS = await canAccess(id);
+  const done = await myDoneLessonIds();
+
+  const settings = await loadSettings();
+  const bundlePrice = Number(settings.bundle_price_egp ?? 0);
+
+  $('#courseBox').innerHTML =
+    '<h1 style="margin-bottom:4px">' + esc(course.title) + '</h1>' +
+    '<p class="muted">' + esc(course.description || '') + '</p>' +
+    '<p><span class="price" style="font-size:1.4rem;font-weight:900;color:var(--price)">' + fmtEGP(price) + '</span> ' +
+    '<span class="badge badge-free">أول درس مجاني</span>' +
+    (HAS_ACCESS ? ' <span class="badge badge-active">مشترك ✓</span>' : '') + '</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      (HAS_ACCESS
+        ? '<span class="muted">الكورس مفتوح لك — اختار درس من القايمة تحت.</span>'
+        : '<a class="btn btn-primary" href="checkout.html?course=' + course.id + '">اشترك أونلاين</a>') +
+      (bundlePrice > 0 && !HAS_ACCESS
+        ? '<a class="btn btn-accent" href="checkout.html?bundle=1">أو اشترك في الشامل (' + fmtEGP(bundlePrice) + ')</a>' : '') +
+    '</div>';
+
+  $('#lessonList').innerHTML = LESSONS.length ? LESSONS.map((l, i) => {
+    const isDone = done.has(l.id);
+    const open = l.is_free || HAS_ACCESS;
+    const inner =
+      '<span class="num">' + (isDone ? '✓' : (i + 1)) + '</span>' +
+      '<span class="title">' + esc(l.title) + '</span>' +
+      (l.duration_minutes ? '<span class="muted small">' + l.duration_minutes + ' دقيقة</span>' : '') +
+      (l.is_free ? '<span class="badge badge-free">مجاني</span>' : '') +
+      (open ? '' : '<span class="badge badge-lock">🔒 مقفول</span>');
+    return open
+      ? '<a href="lesson.html?id=' + l.id + '" style="color:inherit;text-decoration:none"><div class="lesson-row' + (isDone ? ' done' : '') + '">' + inner + '</div></a>'
+      : '<div class="lesson-row locked">' + inner + '</div>';
+  }).join('') : '<p class="empty">لسه مفيش دروس في الكورس ده.</p>';
+
+  $('#offlineForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const u = await currentUser();
+    if (!u) { $('#offMsg').textContent = 'سجّل دخول الأول عشان تسجّل حضور أوفلاين.'; location.href = 'auth.html'; return; }
+    const phone = $('#offPhone').value.trim();
+    if (!/^01[0-9]{9}$/.test(phone)) { $('#offMsg').textContent = 'اكتب رقم موبايل مصري صحيح (11 رقم يبدأ بـ 01).'; return; }
+    const { error } = await sb.from('offline_registrations').insert({
+      student_id: u.id, course_id: COURSE.id, phone, notes: $('#offNotes').value.trim(), status: 'pending'
+    });
+    if (error) { $('#offMsg').textContent = 'مقدرناش نسجّلك: ' + error.message; return; }
+    $('#offMsg').textContent = 'سجّلناك للحضور الأوفلاين في كورس ' + COURSE.title + ' — هنأكد عليك قريب.';
+    toast('تم التسجيل الأوفلاين ✓');
+    e.target.reset();
+  };
+});
+</script>
+</body>
+</html>

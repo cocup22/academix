@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACADEMIX — تعلّمها صح</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main">
+      <a href="index.html">الرئيسية</a>
+      <a href="#courses">الكورسات</a>
+      <a href="account.html">كورساتي</a>
+    </nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="container">
+    <h1>ACADEMIX — تعلّمها صح</h1>
+    <p>منصة كورسات المساحة: ميزان، توتال ستيشن، GPS/GNSS — شرح عملي خطوة بخطوة، وأول درس في كل كورس مجاني.</p>
+    <a class="btn btn-accent" href="#courses">ابدأ بالاشتراك</a>
+  </div>
+</section>
+
+<main class="container">
+  <section class="section" id="courses">
+    <h2>الكورسات المتاحة</h2>
+    <p class="muted">اختار كورس لوحده، أو اشترك في الشامل وافتح كل الكورسات بسعر واحد.</p>
+    <div id="bundleBox"></div>
+    <div class="grid" id="courseGrid"><p class="empty">جاري تحميل الكورسات...</p></div>
+  </section>
+
+  <section class="section">
+    <h2>إزاي تشترك؟</h2>
+    <div class="grid">
+      <div class="card"><h3>1️⃣ سجّل حساب</h3><p>سجّل بحساب جوجل أو بالإيميل وكلمة سر.</p></div>
+      <div class="card"><h3>2️⃣ اختار وادفع</h3><p>اختار كورس أو الشامل، وحوّل على إنستا باي أو فودافون كاش وارفع صورة التحويل.</p></div>
+      <div class="card"><h3>3️⃣ اتعلّم</h3><p>بعد موافقة الأدمن الكورس بيتفتح لك، وتقدر تتابع تقدمك درس بدرس. وفيه كمان تسجيل حضور أوفلاين.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="container">
+    <p>ACADEMIX — تعلّمها صح © 2026</p>
+    <p class="small"><a href="privacy.html">سياسة الخصوصية وشروط الاستخدام</a></p>
+  </div>
+</footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const settings = await loadSettings();
+  const prices = await getAllCoursePrices();
+
+  // بطاقة الشامل
+  const bundlePrice = Number(settings.bundle_price_egp ?? 0);
+  const bundleTitle = settings.bundle_title || 'الشامل — كل الكورسات';
+  if (bundlePrice > 0) {
+    $('#bundleBox').innerHTML =
+      '<div class="card bundle-card">' +
+        '<span class="badge badge-bundle">عرض الشامل</span>' +
+        '<h3>' + esc(bundleTitle) + '</h3>' +
+        '<p class="muted">اشتراك واحد يفتح لك كل الكورسات الحالية — ميزان، توتال ستيشن، GPS/GNSS.</p>' +
+        '<div class="price">' + fmtEGP(bundlePrice) + '</div>' +
+        '<div class="actions"><a class="btn btn-accent" href="checkout.html?bundle=1">اشترك في الشامل</a></div>' +
+      '</div>';
+  }
+
+  // قائمة الكورسات
+  const { data: courses, error } = await sb.from('courses')
+    .select('id,title,description,cover_url,sort_order')
+    .eq('is_active', true).order('sort_order').order('created_at');
+  const grid = $('#courseGrid');
+  if (error) { grid.innerHTML = '<p class="empty">مقدرناش نحمّل الكورسات. جرّب تاني بعد شوية.</p>'; return; }
+  if (!courses || !courses.length) {
+    grid.innerHTML = '<p class="empty">لسه مفيش كورسات منشورة — تابعنا قريب.</p>';
+    return;
+  }
+  const counts = {};
+  const { data: lessons } = await sb.from('lessons').select('course_id').in('course_id', courses.map(c => c.id));
+  (lessons || []).forEach(l => { counts[l.course_id] = (counts[l.course_id] || 0) + 1; });
+
+  grid.innerHTML = courses.map(c => {
+    const price = prices[c.id] ?? 0;
+    const cover = c.cover_url
+      ? '<div class="cover"><img src="' + esc(c.cover_url) + '" alt=""></div>'
+      : '<div class="cover">📐</div>';
+    return '<article class="card">' + cover +
+      '<h3>' + esc(c.title) + '</h3>' +
+      '<p class="muted">' + esc(c.description || '') + '</p>' +
+      '<p class="small">📚 ' + (counts[c.id] || 0) + ' درس &nbsp;•&nbsp; <span class="badge badge-free">أول درس مجاني</span></p>' +
+      '<div class="price">' + fmtEGP(price) + '</div>' +
+      '<div class="actions">' +
+        '<a class="btn btn-outline" href="course.html?id=' + c.id + '">عرض الكورس</a>' +
+        '<a class="btn btn-primary" href="checkout.html?course=' + c.id + '">اشترك</a>' +
+      '</div></article>';
+  }).join('');
+});
+</script>
+</body>
+</html>

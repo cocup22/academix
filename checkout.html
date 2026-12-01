@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الاشتراك والدفع — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a><a href="account.html">كورساتي</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <div class="form-box">
+    <div id="checkoutBox"><p class="empty">بنحمّل بيانات الاشتراك...</p></div>
+  </div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+let ITEM = null; // {kind:'course'|'bundle', courseId, title, amount}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const q = new URLSearchParams(location.search);
+  const courseId = q.get('course');
+  const isBundle = q.get('bundle') === '1';
+  const settings = await loadSettings();
+  const box = $('#checkoutBox');
+
+  if (isBundle) {
+    const price = Number(settings.bundle_price_egp ?? 0);
+    if (!price) { box.innerHTML = '<p class="empty">الشامل مش متاح دلوقتي.</p>'; return; }
+    ITEM = { kind: 'bundle', courseId: null, title: settings.bundle_title || 'الشامل — كل الكورسات', amount: price };
+  } else if (courseId) {
+    const { data: course } = await sb.from('courses').select('*').eq('id', courseId).single();
+    if (!course) { box.innerHTML = '<p class="empty">الكورس ده مش موجود.</p>'; return; }
+    ITEM = { kind: 'course', courseId, title: course.title, amount: await getCoursePrice(courseId) };
+  } else {
+    box.innerHTML = '<p class="empty">اختار كورس أو الشامل الأول من <a href="index.html#courses">صفحة الكورسات</a>.</p>';
+    return;
+  }
+
+  const user = await currentUser();
+  if (!user) {
+    box.innerHTML = '<div class="card"><h2>سجّل دخول الأول</h2><p>عشان تشترك في <b>' + esc(ITEM.title) + '</b> (' + fmtEGP(ITEM.amount) + ') لازم يكون عندك حساب.</p><a class="btn btn-primary" href="auth.html">سجّل دخول / اعمل حساب</a></div>';
+    return;
+  }
+
+  // لو عنده اشتراك شغال بالفعل
+  const subs = await myActiveSubs();
+  const hasIt = ITEM.kind === 'bundle' ? subs.some(s => s.is_bundle) : subs.some(s => s.course_id === ITEM.courseId);
+  if (hasIt) {
+    box.innerHTML = '<div class="card"><h2>أنت مشترك أصلاً ✓</h2><p>اشتراكك في <b>' + esc(ITEM.title) + '</b> شغال — <a href="account.html">روح لكورساتي</a>.</p></div>';
+    return;
+  }
+
+  // لو فيه طلب دفع معلّق لنفس الحاجة
+  let pendingQ = sb.from('payment_requests')
+    .select('*').eq('student_id', user.id).eq('status', 'pending')
+    .eq('is_bundle', ITEM.kind === 'bundle');
+  pendingQ = ITEM.courseId ? pendingQ.eq('course_id', ITEM.courseId) : pendingQ.is('course_id', null);
+  const { data: pending } = await pendingQ.order('created_at', { ascending: false }).limit(1);
+  if (pending && pending.length) {
+    box.innerHTML = '<div class="card"><h2>طلبك لسه بيتراجع ⏳</h2>' +
+      '<p>بعت طلب دفع لـ <b>' + esc(ITEM.title) + '</b> (' + fmtEGP(pending[0].amount_egp) + ') بتاريخ ' + fmtDate(pending[0].created_at) + ' — الأدمن بيراجعه، وأول ما يتوافق عليه الكورس هيتفتح لك.</p>' +
+      '<a class="btn btn-outline" href="account.html">متابعة طلباتي</a></div>';
+    return;
+  }
+
+  const payMethod = settings.payment_method || 'instapay'; // instapay | vodafone | both
+  const payNumber = settings.payment_number || '';
+  const payName = settings.payment_name || 'ACADEMIX';
+  const methodLabel = m => m === 'vodafone' ? 'فودافون كاش' : 'إنستا باي';
+  const methodOptions = payMethod === 'both'
+    ? '<label><input type="radio" name="method" value="instapay" checked> إنستا باي</label> &nbsp; <label><input type="radio" name="method" value="vodafone"> فودافون كاش</label>'
+    : '<input type="hidden" name="method" value="' + payMethod + '"><b>' + methodLabel(payMethod) + '</b>';
+
+  box.innerHTML =
+    '<div class="card">' +
+    '<h2 style="margin-top:0">الاشتراك في: ' + esc(ITEM.title) + '</h2>' +
+    '<p>المبلغ: <b style="font-size:1.3rem;color:var(--price)">' + fmtEGP(ITEM.amount) + '</b></p>' +
+    '<div class="notice">' +
+      '<b>خطوات الدفع اليدوي:</b><ol style="margin:8px 0 0;padding-inline-start:20px">' +
+      '<li>حوّل <b>' + fmtEGP(ITEM.amount) + '</b> على ' + (payMethod === 'both' ? 'إنستا باي أو فودافون كاش' : methodLabel(payMethod)) + ' — الرقم: <b dir="ltr">' + esc(payNumber) + '</b> (باسم: ' + esc(payName) + ')</li>' +
+      '<li>خد سكرين شوت من التحويل.</li>' +
+      '<li>ارفع السكرين شوت هنا مع رقمك اللي حوّلت منه، وهنراجع طلبك ونفتح لك الكورس.</li>' +
+      '</ol></div>' +
+    '<form id="payForm">' +
+      '<div class="field"><label>طريقة الدفع</label>' + methodOptions + '</div>' +
+      '<div class="field"><label>الرقم اللي حوّلت منه</label><input type="tel" id="senderNumber" required dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx"></div>' +
+      '<div class="field"><label>صورة التحويل (سكرين شوت)</label><input type="file" id="screenshot" accept="image/*" required></div>' +
+      '<button class="btn btn-accent btn-block" type="submit">ابعت طلب الدفع</button>' +
+    '</form>' +
+    '<p id="payMsg" class="muted"></p></div>';
+
+  $('#payForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const sender = $('#senderNumber').value.trim();
+    if (!/^01[0-9]{9}$/.test(sender)) { $('#payMsg').textContent = 'اكتب رقم موبايل مصري صحيح (11 رقم يبدأ بـ 01).'; return; }
+    const file = $('#screenshot').files[0];
+    if (!file) { $('#payMsg').textContent = 'ارفع صورة التحويل الأول.'; return; }
+    const method = (document.querySelector('input[name=method]:checked') || {}).value || payMethod;
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.disabled = true; btn.textContent = 'بنبعت...';
+
+    const path = user.id + '/' + Date.now() + '-' + file.name.replace(/\s+/g, '_');
+    const { error: upErr } = await sb.storage.from('receipts').upload(path, file);
+    if (upErr) { $('#payMsg').textContent = 'مقدرناش نرفع الصورة: ' + upErr.message; btn.disabled = false; btn.textContent = 'ابعت طلب الدفع'; return; }
+
+    const { error } = await sb.from('payment_requests').insert({
+      student_id: user.id,
+      course_id: ITEM.courseId,
+      is_bundle: ITEM.kind === 'bundle',
+      amount_egp: ITEM.amount,
+      method,
+      sender_number: sender,
+      screenshot_path: path,
+      status: 'pending'
+    });
+    if (error) { $('#payMsg').textContent = 'مقدرناش نبعت الطلب: ' + error.message; btn.disabled = false; btn.textContent = 'ابعت طلب الدفع'; return; }
+    box.innerHTML = '<div class="card"><h2>طلبك اتبعت ✓</h2><p>طلب الدفع لـ <b>' + esc(ITEM.title) + '</b> وصل للأدمن — أول ما يتوافق عليه الكورس هيتفتح لك على طول.</p><a class="btn btn-primary" href="account.html">متابعة طلباتي</a></div>';
+  };
+});
+</script>
+</body>
+</html>

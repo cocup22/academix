@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حسابي — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <h1 id="welcomeTitle">حسابي</h1>
+  <div id="accountBox"><p class="empty">بنحمّل حسابك...</p></div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+const STATUS_BADGE = { pending: 'badge-pending', approved: 'badge-approved', rejected: 'badge-rejected', active: 'badge-active', expired: 'badge-expired', cancelled: 'badge-cancelled', confirmed: 'badge-approved' };
+const STATUS_LABEL = { pending: 'بيتراجع', approved: 'اتوافق عليه', rejected: 'مرفوض', active: 'شغال', expired: 'منتهي', cancelled: 'ملغي', confirmed: 'مؤكد' };
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const user = await requireAuth();
+  if (!user) return;
+  const profile = await currentProfile();
+  $('#welcomeTitle').textContent = 'أهلاً، ' + (profile.full_name || profile.email);
+
+  const box = $('#accountBox');
+  const { data: courses } = await sb.from('courses').select('id,title').order('sort_order');
+  const courseTitle = id => (courses || []).find(c => c.id === id)?.title || '—';
+  const settings = await loadSettings();
+
+  // الاشتراكات
+  const { data: subs } = await sb.from('subscriptions').select('*').eq('student_id', user.id).order('created_at', { ascending: false });
+  const now = new Date();
+  let subsHtml = '<h2>اشتراكاتي</h2>';
+  if (!subs || !subs.length) {
+    subsHtml += '<p class="empty">لسه مفيش اشتراكات — <a href="index.html#courses">تصفّح الكورسات</a>.</p>';
+  } else {
+    subsHtml += '<div class="grid">' + await Promise.all(subs.map(async s => {
+      const isActive = s.status === 'active' && (!s.expires_at || new Date(s.expires_at) > now);
+      const title = s.is_bundle ? (settings.bundle_title || 'الشامل — كل الكورسات') : courseTitle(s.course_id);
+      let progressHtml = '';
+      if (s.is_bundle) {
+        progressHtml = '<p class="muted small">الشامل يفتح كل الكورسات.</p>';
+      } else {
+        const { data: lessons } = await sb.from('lessons').select('id').eq('course_id', s.course_id);
+        const total = (lessons || []).length;
+        const done = await myDoneLessonIds();
+        const doneCount = (lessons || []).filter(l => done.has(l.id)).length;
+        const pct = total ? Math.round(doneCount / total * 100) : 0;
+        progressHtml = '<p class="small">التقدم: ' + doneCount + ' / ' + total + ' درس (' + pct + '٪)</p><div class="progress-bar"><div style="width:' + pct + '%"></div></div>';
+      }
+      return '<div class="card"><h3>' + esc(title) + '</h3>' +
+        '<p><span class="badge ' + (isActive ? 'badge-active' : 'badge-expired') + '">' + (isActive ? 'شغال' : STATUS_LABEL[s.status] || s.status) + '</span></p>' +
+        '<p class="small muted">من: ' + fmtDate(s.starts_at) + '<br>إلى: ' + fmtDate(s.expires_at) + '</p>' +
+        progressHtml +
+        '<div class="actions">' + (s.is_bundle ? '<a class="btn btn-outline" href="index.html#courses">عرض الكورسات</a>' : '<a class="btn btn-outline" href="course.html?id=' + s.course_id + '">أكمل الكورس</a>') + '</div></div>';
+    })).then(a => a.join('')) + '</div>';
+  }
+
+  // طلبات الدفع
+  const { data: reqs } = await sb.from('payment_requests').select('*').eq('student_id', user.id).order('created_at', { ascending: false });
+  let reqsHtml = '<h2 style="margin-top:30px">طلبات الدفع</h2>';
+  reqsHtml += (!reqs || !reqs.length)
+    ? '<p class="empty">مفيش طلبات دفع.</p>'
+    : '<div class="table-wrap"><table><tr><th>الحاجة</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th><th>التاريخ</th></tr>' +
+      reqs.map(r => '<tr><td>' + esc(r.is_bundle ? (settings.bundle_title || 'الشامل') : courseTitle(r.course_id)) + '</td><td>' + fmtEGP(r.amount_egp) + '</td><td>' + (r.method === 'vodafone' ? 'فودافون كاش' : 'إنستا باي') + '</td><td><span class="badge ' + (STATUS_BADGE[r.status] || '') + '">' + (STATUS_LABEL[r.status] || r.status) + '</span>' + (r.admin_note ? '<br><span class="small muted">' + esc(r.admin_note) + '</span>' : '') + '</td><td>' + fmtDate(r.created_at) + '</td></tr>').join('') + '</table></div>';
+
+  // تسجيلات أوفلاين
+  const { data: offs } = await sb.from('offline_registrations').select('*').eq('student_id', user.id).order('created_at', { ascending: false });
+  let offHtml = '<h2 style="margin-top:30px">تسجيلات الحضور الأوفلاين</h2>';
+  offHtml += (!offs || !offs.length)
+    ? '<p class="empty">مفيش تسجيلات أوفلاين.</p>'
+    : '<div class="table-wrap"><table><tr><th>الكورس</th><th>الموبايل</th><th>الحالة</th><th>التاريخ</th></tr>' +
+      offs.map(o => '<tr><td>' + esc(courseTitle(o.course_id)) + '</td><td dir="ltr">' + esc(o.phone) + '</td><td><span class="badge ' + (STATUS_BADGE[o.status] || '') + '">' + (STATUS_LABEL[o.status] || o.status) + '</span></td><td>' + fmtDate(o.created_at) + '</td></tr>').join('') + '</table></div>';
+
+  box.innerHTML = subsHtml + reqsHtml + offHtml;
+});
+</script>
+</body>
+</html>
