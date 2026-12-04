@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بنك الأسئلة — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+<style>
+.quiz-opts{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.quiz-opt{text-align:right;justify-content:flex-start;width:100%}
+.quiz-opt.quiz-correct{background:var(--ok-bg);border-color:var(--green);color:var(--ok-text)}
+.quiz-opt.quiz-wrong{background:var(--bad-bg);border-color:var(--red);color:var(--bad-text)}
+.quiz-opt:disabled{opacity:1;cursor:default}
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a><a href="account.html">كورساتي</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <h1 style="margin-bottom:4px">🧠 اختبر نفسك — بنك الأسئلة</h1>
+  <p class="muted">30 سؤال اختيار من متعدد في الميزان والتوتال ستيشن والـGPS — اختار قسم وابدأ، وهتعرف الصح والغلط أول بأول مع الشرح. مجاني ومن غير تسجيل دخول.</p>
+
+  <div class="tabs" id="catBox">
+    <button type="button" data-cat="all">الكل — 30 سؤال</button>
+    <button type="button" data-cat="level">📐 الميزان — 10</button>
+    <button type="button" data-cat="total">🎯 التوتال ستيشن — 10</button>
+    <button type="button" data-cat="gps">🛰️ GPS / GNSS — 10</button>
+  </div>
+
+  <div id="quizBox"></div>
+  <div id="resultBox" style="margin-top:16px"></div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+var QUESTIONS = [
+  // ---------- الميزان (level) ----------
+  {cat:"level", q:"إيه الغرض الأساسي من جهاز الميزان؟",
+   options:["قياس الزوايا الأفقية بين النقاط","قياس فرق المنسوب بين النقاط","قياس المسافات الأفقية بدقة","تحديد الاتجاه الشمالي"],
+   answer:1, explain:"الميزان بيقيس فرق المنسوب (فرق الارتفاع) بين النقاط عن طريق قراءات القامة، ومنها بنحسب مناسيب النقاط."},
+  {cat:"level", q:"لو القراءة الخلفية 1.532 م والقراءة الأمامية 1.105 م، فرق المنسوب بين النقطتين كام؟",
+   options:["0.427 م","2.637 م","0.437 م","−0.427 م"],
+   answer:0, explain:"فرق المنسوب = قراءة خلفية − قراءة أمامية = 1.532 − 1.105 = 0.427 م، والإشارة الموجبة معناها إن النقطة التانية أعلى من الأولى."},
+  {cat:"level", q:"منسوب روبير 10.000 م، والقراءة الخلفية عليه 1.532 م، والقراءة الأمامية على نقطة (ب) 1.105 م. منسوب النقطة (ب) كام؟",
+   options:["10.427 م","9.573 م","11.532 م","10.000 م"],
+   answer:0, explain:"منسوب النقطة = منسوب الروبير + قراءة خلفية − قراءة أمامية = 10.000 + 1.532 − 1.105 = 10.427 م."},
+  {cat:"level", q:"القامة (الستاف) لازم تبقى عاملة إزاي وإنت بتقرأ عليها؟",
+   options:["مايلة شوية في اتجاه الجهاز","رأسية تماماً (عمودية على الأرض)","أفقية على الأرض","مايلة في اتجاه الشمس"],
+   answer:1, explain:"القامة لازم تبقى رأسية تماماً بمساعدة ميزان التسوية اللي عليها، لأن أي ميل بيخلّي القراءة أكبر من الحقيقية."},
+  {cat:"level", q:"اختبار الوتدين (Two-Peg Test) بيتعمل عشان يكشف إيه؟",
+   options:["خطأ في تدريج القامة","خطأ التوازي بين خط النظر ومحور الفقاعة (خطأ الكوليميشن)","خطأ في قياس المسافة","خطأ في تدريج الدائرة الأفقية"],
+   answer:1, explain:"اختبار الوتدين بيكشف لو خط النظر مش موازي لمحور الفقاعة (خطأ الكوليميشن)، وساعتها الجهاز محتاج ظبط."},
+  {cat:"level", q:"إيه وظيفة المعوّض (Compensator) في الميزان الأوتوماتيك؟",
+   options:["بيقيس المسافة للهدف أوتوماتيك","بيحافظ على خط النظر أفقي حتى لو الجهاز مايل ميل بسيط","بيسجّل القراءات في ذاكرة الجهاز","بيظبط الفقاعة الدائرية أوتوماتيك"],
+   answer:1, explain:"المعوّض (بندول بصري) بيصحح الميل البسيط للجهاز وبيخلّي خط النظر أفقي، وده اللي بيميز الميزان الأوتوماتيك عن الميزان العادي."},
+  {cat:"level", q:"الروبير (Benchmark) هو إيه؟",
+   options:["نقطة منسوبها معلوم ومتسجّل","نقطة بيتحط عليها الجهاز","أول نقطة في الترافيرس","علامة بتدل على اتجاه الشمال"],
+   answer:0, explain:"الروبير نقطة ثابتة منسوبها معلوم بدقة (من هيئة المساحة أو من رفع سابق)، وبنبدأ منها الميزانية."},
+  {cat:"level", q:"لو القامة مايلة وإنت بتقرأ عليها، القراءة هتطلع إزاي؟",
+   options:["أكبر من القراءة الحقيقية","أصغر من القراءة الحقيقية","مساوية للقراءة الحقيقية","صفر"],
+   answer:0, explain:"القراءة على قامة مايلة = القراءة الحقيقية ÷ cos(زاوية الميل)، وبما إن cos الزاوية أقل من 1 فالقراءة بتطلع أكبر من الحقيقية."},
+  {cat:"level", q:"خط النظر في الميزان لازم يبقى إيه لما الفقاعة تبقى في النص؟",
+   options:["أفقي تماماً","عمودي على الأرض","مايل 45 درجة","موازي للقامة"],
+   answer:0, explain:"لما الجهاز متسوّي والفقاعة في النص، خط النظر بيبقى أفقي تماماً، وده أساس شغل الميزان."},
+  {cat:"level", q:"القراءة الأمامية (Foresight) بتتاخد على نقطة...؟",
+   options:["منسوبها مطلوب حسابه","منسوبها معلوم (روبير)","بيتحط عليها الجهاز","خارج حدود المشروع"],
+   answer:0, explain:"القراءة الأمامية بتتاخد على النقطة اللي عايز تحسب منسوبها، أما الخلفية فبتتاخد على نقطة منسوبها معلوم."},
+
+  // ---------- التوتال ستيشن (total) ----------
+  {cat:"total", q:"التوتال ستيشن بيقيس إيه؟",
+   options:["الزوايا الأفقية والرأسية والمسافات المائلة","المناسيب بس","المسافات الأفقية بس","إحداثيات النقاط بس من غير زوايا"],
+   answer:0, explain:"التوتال ستيشن بيجمع بين الثيودوليت (قياس الزوايا) وجهاز قياس المسافات الإلكتروني (EDM)، فبيقيس زوايا ومسافات في نفس الوقت."},
+  {cat:"total", q:"جهاز قياس المسافات الإلكتروني (EDM) بيقيس المسافة باستخدام إيه؟",
+   options:["موجات ضوئية (ليزر أو تحت حمراء)","موجات صوتية","موجات راديو طويلة","شريط قياس معدني"],
+   answer:0, explain:"الـEDM بيبعت نبضة ليزر أو تحت حمراء للبرزم وبيقيس زمن رجوعها (أو فرق الطور) ويحسب المسافة من سرعة الضوء."},
+  {cat:"total", q:"مسافة مائلة 25.480 م وزاوية رأسية 3°12′. المسافة الأفقية كام تقريباً؟",
+   options:["25.440 م","25.480 م","24.058 م","1.422 م"],
+   answer:0, explain:"المسافة الأفقية = مائلة × cos(الزاوية الرأسية) = 25.480 × cos(3°12′) = 25.440 م تقريباً."},
+  {cat:"total", q:"بنفس الأرقام (مائلة 25.480 م، رأسية 3°12′)، فرق الارتفاع كام تقريباً؟",
+   options:["1.422 م","25.440 م","0.000 م","3.120 م"],
+   answer:0, explain:"فرق الارتفاع = مائلة × sin(الزاوية الرأسية) = 25.480 × sin(3°12′) = 1.422 م تقريباً."},
+  {cat:"total", q:"عشان تحسب إحداثي الشرق (E) لنقطة من المحطة، بتستخدم أنهي معادلة؟",
+   options:["E = E₀ + D × sin(السمت)","E = E₀ + D × cos(السمت)","E = E₀ − D × tan(السمت)","E = E₀ + D ÷ sin(السمت)"],
+   answer:0, explain:"الشرقيات E = E₀ + D·sin(السمت)، والشماليات N = N₀ + D·cos(السمت) — السمت بيتقاس من اتجاه الشمال في اتجاه عقارب الساعة."},
+  {cat:"total", q:"قراءة الدائرة الأفقية على الهدف (أ) 32°14′20″ وعلى الهدف (ب) 87°40′10″. الزاوية الأفقية بينهم كام؟",
+   options:["55°25′50″","119°54′30″","55°26′10″","45°25′50″"],
+   answer:0, explain:"الزاوية = قراءة (ب) − قراءة (أ) = 87°40′10″ − 32°14′20″ = 55°25′50″."},
+  {cat:"total", q:"قبل ما تبدأ القياس بالتوتال، لازم تعمل إيه فوق نقطة المحطة؟",
+   options:["تتمركز بالظبط فوق النقطة (بالشاقول البصري أو الليزر) وتسوّي الجهاز","تقيس المسافة للهدف الأول","تصفّر الدائرة الرأسية بس","تحط البرزم على المحطة"],
+   answer:0, explain:"التمركز فوق النقطة وتسوية الجهاز هما أول خطوة؛ أي إزاحة أفقية عن النقطة بتسبب خطأ في كل القياسات."},
+  {cat:"total", q:"لو ثابت البرزم (Prism Constant) متظبط غلط في الجهاز، إيه اللي يحصل؟",
+   options:["خطأ منتظم (ثابت) في كل المسافات المقاسة","خطأ في الزوايا الأفقية بس","الجهاز مش هيقيس خالص","خطأ عشوائي في المناسيب بس"],
+   answer:0, explain:"ثابت البرزم الغلط بيزود أو ينقص كل مسافة بمقدار ثابت (خطأ منتظم)، فلازم تتأكد إن قيمة الثابت مطابقة للبرزم اللي بتستخدمه."},
+  {cat:"total", q:"عشان توجّه التوتال (تصفّر الزاوية الأفقية على اتجاه معلوم) بتعمل إيه؟",
+   options:["توجيه على نقطة خلفية معلومة الإحداثيات (Backsight)","تقيس المسافة لأقرب نقطة","تلف الجهاز 360 درجة","تظبط الفقاعة بس"],
+   answer:0, explain:"التوجيه (Orientation) بيتعمل بالتصويب على نقطة خلفية معلومة الإحداثيات وإدخال سمتها، فالجهاز يعرف اتجاه الصفر."},
+  {cat:"total", q:"وضع القياس بدون برزم (Reflectorless) بيستخدم إمتى؟",
+   options:["لقياس نقاط على أسطح مباشرة (حيطة، عمود) من غير ما تحط برزم","لقياس المسافات الطويلة فوق 5 كم","لقياس الزوايا بس من غير مسافات","لما البطارية تخلص"],
+   answer:0, explain:"في الوضع بدون برزم الليزر بيرجع من سطح الهدف نفسه، فممكن تقيس نقاط صعبة الوصول زي واجهات المباني — بس لمسافات أقصر من القياس بالبرزم."},
+
+  // ---------- GPS / GNSS ----------
+  {cat:"gps", q:"أقل عدد أقمار لازم عشان تحدد موقعك ثلاثي الأبعاد (X, Y, Z) بالـGPS كام؟",
+   options:["4 أقمار","3 أقمار","2 قمر","6 أقمار"],
+   answer:0, explain:"3 أقمار لتحديد الموقع و1 إضافي لتصحيح خطأ ساعة المستقبل — يعني 4 أقمار على الأقل لموقع ثلاثي الأبعاد."},
+  {cat:"gps", q:"نظام الـGPS تابع لأنهي دولة؟",
+   options:["الولايات المتحدة الأمريكية","روسيا","الاتحاد الأوروبي","الصين"],
+   answer:0, explain:"الـGPS نظام أمريكي، وGLONASS روسي، وGalileo أوروبي، وBeiDou صيني — وكلهم أنظمة GNSS."},
+  {cat:"gps", q:"دقة الـRTK في الوقت الحقيقي بتوصل لكام تقريباً؟",
+   options:["1–2 سنتيمتر","1–2 متر","10–20 متر","1–2 مليمتر"],
+   answer:0, explain:"الـRTK (Real-Time Kinematic) بيوصل لدقة سنتيمترات (1–2 سم) في الوقت الحقيقي، وده اللي بيخليه مناسب لأعمال التوقيع والرفع التفصيلي."},
+  {cat:"gps", q:"إيه وظيفة المحطة الأساسية (Base Station) في الـRTK؟",
+   options:["بتبعت تصحيحات للروفر (Rover) عن طريق الراديو أو الإنترنت","بتخزن إحداثيات كل النقاط","بتشحن بطارية الروفر","بتقيس المنسوب بس"],
+   answer:0, explain:"الـBase واقفة على نقطة معلومة الإحداثيات وبتبعت تصحيحات لحظية للروفر، والروفر بيطبقها على قياساته فيوصل لدقة السنتيمتر."},
+  {cat:"gps", q:"قيمة الـDOP العالية معناها إيه؟",
+   options:["هندسة أقمار ضعيفة ودقة أقل","دقة أعلى","عدد أقمار أكتر","إشارة أقوى"],
+   answer:0, explain:"الـDOP (Dilution of Precision) بيقيس جودة توزيع الأقمار في السما؛ كل ما الرقم يكبر معناه هندسة أضعف ودقة أقل — الأفضل يبقى أقل من 2–3."},
+  {cat:"gps", q:"خطأ الـMultipath بيحصل بسبب إيه؟",
+   options:["انعكاس إشارة القمر على مباني أو أسطح معدنية قبل ما توصل للهوائي","ضعف بطارية الجهاز","كترة الأقمار في السما","خطأ في إدخال الإحداثيات"],
+   answer:0, explain:"الإشارة المنعكسة بتوصل للهوائي متأخرة عن الإشارة المباشرة فبتعمل خطأ في المسافة؛ تجنّبه بالابتعاد عن المباني العالية والأسطح المعدنية."},
+  {cat:"gps", q:"الـGeoid هو إيه؟",
+   options:["سطح مرجعي يقارب مستوى سطح البحر، بنحوّل بيه الارتفاع الإهليلجي لمنسوب","شكل القمر الصناعي","نوع من أنواع الهوائيات","برنامج لحساب الإحداثيات"],
+   answer:0, explain:"الجيود سطح متساوي الجهد قريب من مستوى سطح البحر؛ المنسوب (الارتفاع الأرثومتري) = الارتفاع الإهليلجي − تموّج الجيود (H = h − N)."},
+  {cat:"gps", q:"الـGPS بيدّي ارتفاع إهليلجي (h) = 45.300 م، وتموّج الجيود (N) = 17.500 م. المنسوب (H) كام؟",
+   options:["27.800 م","62.800 م","45.300 م","17.500 م"],
+   answer:0, explain:"المنسوب H = h − N = 45.300 − 17.500 = 27.800 م — الـGPS لوحده بيدّي ارتفاع عن الإهليلج مش عن سطح البحر."},
+  {cat:"gps", q:"إيه الفرق الأساسي بين الرصد الثابت (Static) والـRTK؟",
+   options:["الثابت أدق لكنه أبطأ (بتقف على النقطة وقت أطول)، والـRTK أسرع بدقة سنتيمتر","الـRTK أدق من الثابت","الثابت مش محتاج أقمار","مفيش فرق بينهم"],
+   answer:0, explain:"الرصد الثابت بيقعد على النقطة دقائق لساعات وبعد المعالجة بيوصل لدقة مليمترات — مناسب لنقاط التحكم؛ والـRTK لحظي وأسرع لكن بدقة أقل شوية."},
+  {cat:"gps", q:"نظام GLONASS تابع لأنهي دولة؟",
+   options:["روسيا","الولايات المتحدة","الاتحاد الأوروبي","اليابان"],
+   answer:0, explain:"GLONASS هو نظام الملاحة الروسي، وGPS أمريكي، وGalileo أوروبي، وBeiDou صيني."}
+];
+
+var CAT_LABELS = {all:"الكل", level:"الميزان", total:"التوتال ستيشن", gps:"GPS / GNSS"};
+var quiz = [], qi = 0, score = 0, answered = false, currentCat = "all";
+
+function escHtml(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+function shuffle(a){
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+function startQuiz(cat){
+  currentCat = CAT_LABELS[cat] ? cat : "all";
+  var pool = currentCat === "all" ? QUESTIONS.slice() : QUESTIONS.filter(function(x){ return x.cat === currentCat; });
+  quiz = shuffle(pool.map(function(x){
+    var idx = x.options.map(function(_, i){ return i; });
+    shuffle(idx);
+    return {cat: x.cat, q: x.q, options: idx.map(function(i){ return x.options[i]; }), answer: idx.indexOf(x.answer), explain: x.explain};
+  }));
+  qi = 0; score = 0;
+  document.getElementById("resultBox").innerHTML = "";
+  var btns = document.getElementById("catBox").querySelectorAll("button");
+  for (var b = 0; b < btns.length; b++) btns[b].classList.toggle("active", btns[b].getAttribute("data-cat") === currentCat);
+  renderQ();
+}
+
+function renderQ(){
+  answered = false;
+  var total = quiz.length;
+  var item = quiz[qi];
+  var pct = Math.round(qi / total * 100);
+  var html = '<div class="progress-bar" style="margin-bottom:14px"><div style="width:' + pct + '%"></div></div>' +
+    '<p class="muted">السؤال ' + (qi + 1) + ' من ' + total + ' • ' + CAT_LABELS[item.cat] + '</p>' +
+    '<div class="card"><h3 style="margin-top:0">' + escHtml(item.q) + '</h3>' +
+    '<div class="quiz-opts">' +
+    item.options.map(function(o, i){ return '<button class="btn btn-outline quiz-opt" type="button" data-i="' + i + '">' + escHtml(o) + '</button>'; }).join('') +
+    '</div><div id="explainBox"></div></div>';
+  document.getElementById("quizBox").innerHTML = html;
+  var opts = document.getElementById("quizBox").querySelectorAll(".quiz-opt");
+  for (var k = 0; k < opts.length; k++) {
+    opts[k].onclick = function(){ answerQ(parseInt(this.getAttribute("data-i"), 10)); };
+  }
+}
+
+function answerQ(i){
+  if (answered) return;
+  answered = true;
+  var item = quiz[qi];
+  var correct = (i === item.answer);
+  if (correct) score++;
+  var opts = document.getElementById("quizBox").querySelectorAll(".quiz-opt");
+  for (var k = 0; k < opts.length; k++) {
+    var bi = parseInt(opts[k].getAttribute("data-i"), 10);
+    opts[k].disabled = true;
+    if (bi === item.answer) opts[k].classList.add("quiz-correct");
+    else if (bi === i) opts[k].classList.add("quiz-wrong");
+  }
+  var last = (qi === quiz.length - 1);
+  document.getElementById("explainBox").innerHTML =
+    '<div class="notice ' + (correct ? '' : 'danger') + '" style="margin:14px 0 0"><b>' + (correct ? '✓ إجابة صح' : '✗ إجابة غلط') + '</b><br>' + escHtml(item.explain) + '</div>' +
+    '<p style="margin-top:14px"><button class="btn btn-primary" type="button" id="nextBtn">' + (last ? 'شوف النتيجة' : 'السؤال التالي') + '</button></p>';
+  document.getElementById("nextBtn").onclick = function(){
+    if (last) showResult();
+    else { qi++; renderQ(); }
+  };
+}
+
+function showResult(){
+  var total = quiz.length;
+  var pct = Math.round(score / total * 100);
+  var msg = pct >= 80 ? 'ممتاز! إنت فاهم الشغل كويس جداً 👏'
+    : pct >= 60 ? 'كويس! راجع الشرح بتاع الأسئلة الغلط وهتبقى ممتاز.'
+    : pct >= 40 ? 'بداية كويسة — راجع دروس الكورس وحاول تاني.'
+    : 'محتاج تراجع الدروس الأول، وبعدين جرّب تاني — هتتحسن بسرعة.';
+  document.getElementById("quizBox").innerHTML = "";
+  document.getElementById("resultBox").innerHTML =
+    '<div class="card" style="text-align:center;border:2px solid var(--accent)">' +
+    '<h2 style="margin:0">نتيجتك: ' + score + ' من ' + total + '</h2>' +
+    '<p style="font-size:1.4rem;font-weight:900;margin:6px 0">' + pct + '%</p>' +
+    '<p class="muted">' + msg + '</p>' +
+    '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
+    '<button class="btn btn-primary" type="button" id="retryBtn">إعادة نفس القسم</button>' +
+    '<button class="btn btn-outline" type="button" id="changeBtn">اختار قسم تاني</button>' +
+    '</div></div>';
+  document.getElementById("retryBtn").onclick = function(){ startQuiz(currentCat); };
+  document.getElementById("changeBtn").onclick = function(){
+    document.getElementById("resultBox").innerHTML = "";
+    document.getElementById("quizBox").innerHTML = '<p class="empty">اختار قسم من فوق وابدأ.</p>';
+    var btns = document.getElementById("catBox").querySelectorAll("button");
+    for (var b = 0; b < btns.length; b++) btns[b].classList.remove("active");
+  };
+}
+
+document.addEventListener("DOMContentLoaded", function(){
+  var btns = document.getElementById("catBox").querySelectorAll("button");
+  for (var b = 0; b < btns.length; b++) {
+    btns[b].onclick = function(){ startQuiz(this.getAttribute("data-cat")); };
+  }
+  var cat = new URLSearchParams(location.search).get("cat");
+  if (cat && CAT_LABELS[cat]) startQuiz(cat);
+  else document.getElementById("quizBox").innerHTML = '<p class="empty">اختار قسم من فوق وابدأ — أو حلّ الـ30 سؤال كلهم.</p>';
+});
+</script>
+</body>
+</html>

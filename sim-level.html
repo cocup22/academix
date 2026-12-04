@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>محاكاة جهاز الميزان (3D) — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<style>
+.sim-wrap{max-width:1100px}
+#sceneWrap{position:relative;height:380px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:#dfe9e4;margin:14px 0 6px}
+html[data-theme="dark"] #sceneWrap{background:#101010}
+#gl{width:100%;height:100%;display:block;touch-action:none}
+.scene-hint{font-size:.88rem;color:var(--muted);margin:4px 0 0}
+.scene-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#glError{display:none;margin-top:10px}
+.sim-nav{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px}
+.sim-nav button{padding:9px 14px;border-radius:20px;border:1.5px solid var(--accent);background:var(--card);color:var(--text);font-family:inherit;font-weight:700;cursor:pointer}
+.sim-nav button.active{background:var(--accent);color:#141414}
+.sim-nav button:disabled{opacity:.45;cursor:not-allowed}
+.sim-nav button.ex-on{background:var(--green);border-color:var(--green);color:#fff}
+.sim-step{display:none;margin-top:14px}
+.sim-step.active{display:block}
+.step-badge{display:inline-block;padding:2px 12px;border-radius:20px;font-size:.85rem;font-weight:700;background:var(--ok-bg);color:var(--ok-text);margin-inline-start:8px}
+.msg{margin-top:10px;font-weight:700}
+.msg.ok{color:var(--ok-text)}
+.msg.err{color:var(--bad-text)}
+.msg.info{color:var(--muted);font-weight:600}
+.score-bar{display:none;margin-top:12px;padding:10px 14px;border:1.5px dashed var(--accent);border-radius:10px;font-weight:800}
+.score-bar.show{display:block}
+.screw-row{display:grid;grid-template-columns:110px 1fr 52px;gap:10px;align-items:center;margin:10px 0}
+.screw-row input[type=range]{width:100%;accent-color:var(--accent)}
+.vial-wrap{text-align:center;margin:14px 0}
+.vial{width:132px;height:132px;border:2px solid var(--border);border-radius:50%;position:relative;background:var(--card);margin:0 auto}
+.vial-center{position:absolute;left:50%;top:50%;width:36px;height:36px;transform:translate(-50%,-50%);border:2px solid var(--green);border-radius:50%}
+.vial-dot{position:absolute;width:22px;height:22px;border-radius:50%;background:#2ecc71;border:2px solid #1e8e4d;left:50%;top:50%;transform:translate(-50%,-50%);transition:left .15s,top .15s}
+.kv{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin:10px 0;line-height:2}
+.kv b{font-size:1.15rem}
+.ans-row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:10px}
+.ans-row .field{flex:1;min-width:150px;margin-bottom:0}
+.formula{background:var(--notice-bg);border:1px solid var(--notice-border);border-radius:10px;padding:10px 14px;margin-top:10px}
+/* نافذة المنظار */
+.scope-modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:200;padding:12px}
+.scope-modal.open{display:flex}
+.scope-box{background:var(--card);color:var(--text);border-radius:14px;padding:16px;max-width:420px;width:100%;max-height:94vh;overflow:auto;text-align:center}
+.scope-box canvas{width:100%;max-width:320px;height:auto;border:2px solid var(--border);border-radius:10px;background:#fff}
+.scope-box input[type=number]{text-align:center;font-weight:800;font-size:1.15rem}
+@media (max-width:640px){
+  #sceneWrap{height:320px}
+  .screw-row{grid-template-columns:86px 1fr 46px}
+}
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a><a href="account.html">كورساتي</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section sim-wrap">
+  <p class="muted"><a href="index.html">← الرئيسية</a></p>
+  <h1 style="margin:4px 0">📐 محاكاة جهاز الميزان <span class="badge badge-free">مجاني — من غير تسجيل دخول</span></h1>
+  <p class="muted">جهاز ميزان حقيقي في مشهد ثلاثي الأبعاد (3D): ثبّته على الحامل، سوّي الفقاعة، اقرأ القامة من المنظار، واحسب فرق المنسوب — خطوة بخطوة زي الشغل في الموقع بالظبط.</p>
+
+  <div id="sceneWrap"><canvas id="gl"></canvas></div>
+  <p class="scene-hint">🖱️ اسحب بالماوس أو بإصبعك عشان تدوّر حوالين الجهاز — واعمل زووم بعجلة الفأرة أو بإصبعين.</p>
+  <div class="scene-tools">
+    <button class="btn btn-outline btn-sm" id="btnResetCam" type="button">🔄 رجّع الكاميرا</button>
+    <button class="btn btn-outline btn-sm" id="btnTopView" type="button">⬇️ منظر علوي</button>
+  </div>
+  <div id="glError" class="notice danger"><b>مشكلة في تحميل المشهد ثلاثي الأبعاد.</b><br>المحاكاة محتاجة إنترنت عشان تحمّل مكتبة Three.js من CDN — اتأكد من النت وحدّث الصفحة.</div>
+
+  <div class="score-bar" id="scoreBar">🏋️ وضع التمرين — النقاط: <span id="scoreText">0 من 3</span> • المحاولات الخاطئة: <span id="attemptText">0</span></div>
+
+  <div class="sim-nav" id="stepNav">
+    <button type="button" data-step="1" class="active">1️⃣ التثبيت</button>
+    <button type="button" data-step="2" disabled>2️⃣ تسوية الفقاعة</button>
+    <button type="button" data-step="3" disabled>3️⃣ قراءة القامة</button>
+    <button type="button" data-step="4" disabled>4️⃣ فرق المنسوب</button>
+    <button type="button" id="btnExercise">🏋️ وضع التمرين</button>
+  </div>
+
+  <!-- الخطوة 1 -->
+  <section class="sim-step active" id="step-1">
+    <div class="card">
+      <h3 style="margin-top:0">الخطوة 1: تثبيت الجهاز على الحامل الثلاثي <span class="step-badge" id="step1Done" hidden>تم ✓</span></h3>
+      <p class="muted">أول حاجة في الموقع: بنفتح أرجل الحامل الثلاثي ونثبّت جهاز الميزان فوقه، وبعدين نربط مسمار التثبيت من تحت. دوس على الزرار والجهاز هينزل على الحامل قدامك في المشهد.</p>
+      <div><button class="btn btn-primary" id="btnMount" type="button">🔧 ثبّت الجهاز على الحامل</button></div>
+      <p class="msg info" id="step1Msg"></p>
+    </div>
+  </section>
+
+  <!-- الخطوة 2 -->
+  <section class="sim-step" id="step-2">
+    <div class="card">
+      <h3 style="margin-top:0">الخطوة 2: تسوية الفقاعة الدائرية <span class="step-badge" id="step2Done" hidden>تم ✓</span></h3>
+      <p class="muted">دلوقتي سوّي الجهاز: حرّك مسامير التسوية التلاتة لحد ما الفقاعة الخضرا تبقى في نص الدايرة بالظبط. كل مسمار بيحرّك الفقاعة في اتجاه — جرّب وشوف الفقاعة بتتحرك على الجهاز نفسه في المشهد وكمان في الدايرة دي. <b>ملحوظة:</b> المسمارين اللي ورا بيحرّكوا الفقاعة يمين وشمال، والمسمار اللي قدّام بيحرّكها قدّام وورا.</p>
+      <div class="vial-wrap">
+        <div class="vial" id="vialCircle"><div class="vial-center"></div><div class="vial-dot" id="vialDot"></div></div>
+        <p id="bubbleOffset" class="muted">الإزاحة: —</p>
+        <p id="bubbleState" class="muted">حرّك المسامير لحد ما الفقاعة تدخل الدايرة الخضرا الصغيرة في النص.</p>
+      </div>
+      <div class="screw-row"><label>مسمار ١ (قدّام)</label><input type="range" id="screw1" min="-10" max="10" step="0.5" value="0"><span id="screw1Val">0</span></div>
+      <div class="screw-row"><label>مسمار ٢ (يمين)</label><input type="range" id="screw2" min="-10" max="10" step="0.5" value="0"><span id="screw2Val">0</span></div>
+      <div class="screw-row"><label>مسمار ٣ (شمال)</label><input type="range" id="screw3" min="-10" max="10" step="0.5" value="0"><span id="screw3Val">0</span></div>
+      <div><button class="btn btn-outline btn-sm" id="btnRelevel" type="button">🔀 هزّ الجهاز (وضعية جديدة)</button></div>
+      <p class="msg" id="step2Msg"></p>
+    </div>
+  </section>
+
+  <!-- الخطوة 3 -->
+  <section class="sim-step" id="step-3">
+    <div class="card">
+      <h3 style="margin-top:0">الخطوة 3: القراءة على القامة <span class="step-badge" id="step3Done" hidden>تم ✓</span></h3>
+      <p class="muted">وجّه التلسكوب للقامة اللي واقفة في المشهد، وبعدين افتح المنظار واقرأ القيمة اللي عند <b>الشعرة الوسطى الحمراء</b> بالمتر (3 أرقام عشرية — مثال: 1.234). القراءة الصح لازم تكون في حدود ±5 مم من القيمة الحقيقية.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="btnAimStaff" type="button">🎯 وجّه التلسكوب للقامة</button>
+        <button class="btn btn-accent" id="btnOpenScope" type="button" disabled>🔍 افتح المنظار واقرأ</button>
+      </div>
+      <p class="msg info" id="step3Msg"></p>
+      <p class="msg ok" id="readingSaved" hidden></p>
+    </div>
+  </section>
+
+  <!-- الخطوة 4 -->
+  <section class="sim-step" id="step-4">
+    <div class="card">
+      <h3 style="margin-top:0">الخطوة 4: حساب فرق المنسوب <span class="step-badge" id="step4Done" hidden>تم ✓</span></h3>
+      <p class="muted">عندنا نقطتين (أ) و (ب). خدنا قراءة خلفية على النقطة (أ) اللي منسوبها معروف، وقراءة أمامية على النقطة (ب) اللي عايزين منسوبها.</p>
+      <div class="kv" id="dhGiven"></div>
+      <div class="formula">📌 <b>فرق المنسوب = القراءة الخلفية − القراءة الأمامية</b><br>📌 <b>منسوب النقطة (ب) = منسوب النقطة (أ) + فرق المنسوب</b></div>
+      <div class="ans-row">
+        <div class="field"><label>فرق المنسوب (م)</label><input type="number" id="dhInput" step="0.001" placeholder="0.000"></div>
+        <div class="field"><label>منسوب النقطة (ب) (م)</label><input type="number" id="elevBInput" step="0.001" placeholder="0.000"></div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="btnCheckDH" type="button">✅ تحقق من الحل</button>
+        <button class="btn btn-outline" id="btnNewNumbers" type="button">🔀 أرقام جديدة</button>
+      </div>
+      <p class="msg" id="dhMsg"></p>
+    </div>
+  </section>
+
+  <div class="card" style="margin-top:22px">
+    <h3 style="margin-top:0">💡 فكرة سريعة عن الميزانية</h3>
+    <p class="muted">جهاز الميزان بيدّي خط نظر أفقي تمامًا بعد التسوية. القراءة على القامة = المسافة الرأسية من خط النظر لحد النقطة اللي واقفة عليها القامة. ولمّا ناخد قراءة خلفية على نقطة منسوبها معروف وقراءة أمامية على نقطة تانية، فرق المنسوب بينهم = خلفية − أمامية.</p>
+  </div>
+</main>
+
+<!-- نافذة المنظار -->
+<div class="scope-modal" id="scopeModal" role="dialog" aria-label="منظار التلسكوب">
+  <div class="scope-box">
+    <h3 style="margin-top:0">🔍 منظار التلسكوب — القامة</h3>
+    <p class="muted" style="margin-top:0">اقرأ القيمة اللي عند <b style="color:#c0392b">الشعرة الحمراء الوسطى</b> بالمتر.</p>
+    <canvas id="scopeCanvas" width="320" height="440"></canvas>
+    <div class="ans-row">
+      <div class="field"><label>القراءة (م)</label><input type="number" id="readingInput" step="0.001" placeholder="0.000"></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px">
+      <button class="btn btn-primary" id="btnCheckReading" type="button">✅ تحقق</button>
+      <button class="btn btn-outline" id="btnNewReading" type="button">🔀 قراءة جديدة</button>
+      <button class="btn btn-ghost" id="scopeClose" type="button">إغلاق</button>
+    </div>
+    <p class="msg" id="readingMsg"></p>
+  </div>
+</div>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const fmt3 = n => (Math.round(n * 1000) / 1000).toFixed(3);
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/* ================= الحالة ================= */
+const S = {
+  mounted: false, step: 1, done: {}, exercise: false,
+  score: { correct: 0, attempts: 0, max: 3 },
+  bubble: { ox: 0, oy: 0, s: [0, 0, 0] },
+  reading: null, bs: null, fs: null, elevA: 12.500,
+  aimYaw: -0.9, curYaw: -0.9, mountT: -1
+};
+
+/* ================= المشهد 3D ================= */
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdfe9e4);
+scene.fog = new THREE.Fog(0xdfe9e4, 14, 30);
+
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 100);
+const CAM_HOME = new THREE.Vector3(2.7, 2.1, 3.6);
+const TGT_HOME = new THREE.Vector3(0, 1.15, 0.9);
+camera.position.copy(CAM_HOME);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(TGT_HOME);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 1.2;
+controls.maxDistance = 12;
+controls.maxPolarAngle = 1.53;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a8a, 0.95));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(4, 7, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+scene.add(sun);
+
+// الأرض + شبكة
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(16, 48),
+  new THREE.MeshStandardMaterial({ color: 0x9db98a, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(20, 20, 0x6b7f66, 0x7d8f78);
+grid.position.y = 0.01;
+scene.add(grid);
+
+/* ----- الحامل الثلاثي ----- */
+const tripod = new THREE.Group();
+{
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x8a6d3b, roughness: 0.8 });
+  const head = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17, 0.17, 0.05, 24),
+    new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.4, roughness: 0.5 })
+  );
+  head.position.y = 1.32; head.castShadow = true; tripod.add(head);
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3 + Math.PI / 6;
+    const top = new THREE.Vector3(Math.cos(a) * 0.10, 1.30, Math.sin(a) * 0.10);
+    const foot = new THREE.Vector3(Math.cos(a) * 0.58, 0.02, Math.sin(a) * 0.58);
+    const len = top.distanceTo(foot);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, len, 10), legMat);
+    leg.position.copy(top).add(foot).multiplyScalar(0.5);
+    leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), foot.clone().sub(top).normalize());
+    leg.castShadow = true;
+    tripod.add(leg);
+  }
+}
+scene.add(tripod);
+
+/* ----- جهاز الميزان ----- */
+const instrument = new THREE.Group();
+instrument.position.y = 1.35;
+instrument.visible = false;
+scene.add(instrument);
+
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x2f3542, metalness: 0.3, roughness: 0.6 });
+const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf7c600, metalness: 0.2, roughness: 0.5 });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.1 });
+
+const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.04, 24), darkMat);
+base.position.y = 0.02; base.castShadow = true; instrument.add(base);
+
+const screws = [];
+for (let i = 0; i < 3; i++) {
+  const a = i * Math.PI * 2 / 3;
+  const s = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.05, 12), yellowMat);
+  s.position.set(Math.cos(a) * 0.085, 0.06, Math.sin(a) * 0.085);
+  s.castShadow = true;
+  instrument.add(s); screws.push(s);
+}
+
+const alidade = new THREE.Group();
+alidade.position.y = 0.09;
+instrument.add(alidade);
+
+// جسم التلسكوب (محوره على Z — العدسة الشيئية في +Z)
+const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.32, 20), yellowMat);
+tube.rotation.x = Math.PI / 2; tube.position.y = 0.10; tube.castShadow = true;
+alidade.add(tube);
+const objective = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.012, 20),
+  new THREE.MeshStandardMaterial({ color: 0x1a5276, metalness: 0.6, roughness: 0.2 }));
+objective.rotation.x = Math.PI / 2; objective.position.set(0, 0.10, 0.165);
+alidade.add(objective);
+const eyepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.06, 12), darkMat);
+eyepiece.rotation.x = Math.PI / 2; eyepiece.position.set(0, 0.10, -0.18);
+alidade.add(eyepiece);
+const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.08, 12), darkMat);
+post.position.y = 0.04; alidade.add(post);
+
+// الفقاعة الدائرية فوق التلسكوب
+const vial = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.022, 24), glassMat);
+vial.position.y = 0.165; alidade.add(vial);
+const vialRing = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.002, 8, 32),
+  new THREE.MeshStandardMaterial({ color: 0x1e8e4d }));
+vialRing.rotation.x = Math.PI / 2; vialRing.position.y = 0.177; alidade.add(vialRing);
+const bubbleMesh = new THREE.Mesh(new THREE.SphereGeometry(0.012, 16, 12),
+  new THREE.MeshStandardMaterial({ color: 0x2ecc71, roughness: 0.3 }));
+bubbleMesh.position.y = 0.172; alidade.add(bubbleMesh);
+
+alidade.rotation.y = S.curYaw;
+
+/* ----- القامة (3م) بواجهة تدريج ----- */
+function staffTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 1024;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 1024);
+  for (let cm = 0; cm < 300; cm++) {
+    const yTop = 1024 - (cm + 1) / 300 * 1024;
+    x.fillStyle = (cm % 2 === 0) ? '#141414' : '#ffffff';
+    x.fillRect(30, yTop, 98, 1024 / 300 + 1);
+  }
+  x.fillStyle = '#c0392b'; x.font = 'bold 24px Cairo, sans-serif'; x.textAlign = 'center';
+  for (let dm = 0; dm <= 30; dm++) {
+    const y = 1024 - (dm / 10) / 3 * 1024;
+    x.fillText((dm / 10).toFixed(1), 16, y - 3);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const staff = new THREE.Group();
+{
+  const face = new THREE.MeshStandardMaterial({ map: staffTexture(), roughness: 0.7 });
+  const side = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, roughness: 0.8 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.0, 0.03), [side, side, side, side, face, side]);
+  box.position.y = 1.5; box.castShadow = true;
+  staff.add(box);
+  staff.rotation.y = Math.PI; // الواجهة المدرّجة ناحية الجهاز
+  staff.position.set(0, 0, 5.0);
+}
+scene.add(staff);
+// علامة نقطة الوقوف تحت القامة
+const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 16),
+  new THREE.MeshStandardMaterial({ color: 0xc0392b }));
+peg.position.set(0, 0.01, 5.0); scene.add(peg);
+
+function resize() {
+  const w = $('sceneWrap').clientWidth, h = $('sceneWrap').clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+function animate() {
+  requestAnimationFrame(animate);
+  // حركة التثبيت: الجهاز بينزل من فوق على الحامل
+  if (S.mountT >= 0 && S.mountT < 1) {
+    S.mountT = Math.min(1, S.mountT + 0.02);
+    const e = 1 - Math.pow(1 - S.mountT, 3);
+    instrument.position.y = 2.1 - e * 0.75;
+    if (S.mountT >= 1) { $('step1Msg').textContent = 'تم التثبيت ✓ — الجهاز بقى ثابت على الحامل. روح للخطوة 2 وسوّي الفقاعة.'; $('step1Msg').className = 'msg ok'; }
+  }
+  // لف التلسكوب بسلاسة ناحية الهدف
+  let d = S.aimYaw - S.curYaw;
+  if (Math.abs(d) > 0.001) { S.curYaw += d * 0.06; alidade.rotation.y = S.curYaw; }
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+window.__sim3dReady = true;
+
+/* ================= خطوات المحاكاة ================= */
+function showStep(n) {
+  S.step = n;
+  document.querySelectorAll('.sim-step').forEach(p => p.classList.remove('active'));
+  $('step-' + n).classList.add('active');
+  document.querySelectorAll('#stepNav button[data-step]').forEach(b => {
+    b.classList.toggle('active', +b.dataset.step === n);
+  });
+}
+document.querySelectorAll('#stepNav button[data-step]').forEach(b => {
+  b.onclick = () => { if (!b.disabled) showStep(+b.dataset.step); };
+});
+function completeStep(n) {
+  if (S.done[n]) return;
+  S.done[n] = true;
+  const badge = $('step' + n + 'Done');
+  if (badge) badge.hidden = false;
+  const next = document.querySelector('#stepNav button[data-step="' + (n + 1) + '"]');
+  if (next) next.disabled = false;
+  if (S.exercise) { S.score.correct++; updateScore(); }
+}
+function updateScore() {
+  $('scoreText').textContent = S.score.correct + ' من ' + S.score.max;
+  $('attemptText').textContent = S.score.attempts;
+}
+
+/* ----- الخطوة 1 ----- */
+$('btnMount').onclick = () => {
+  if (S.mounted) return;
+  S.mounted = true;
+  instrument.visible = true;
+  S.mountT = 0;
+  $('btnMount').disabled = true;
+  $('step1Msg').textContent = 'بينزّل الجهاز على الحامل...';
+  $('step1Msg').className = 'msg info';
+  setTimeout(() => completeStep(1), 1200);
+};
+
+/* ----- الخطوة 2: الفقاعة ----- */
+function bubblePos() {
+  const b = S.bubble;
+  return {
+    x: b.ox + (b.s[1] - b.s[2]) * 0.09,
+    y: b.oy + (b.s[0] - (b.s[1] + b.s[2]) / 2) * 0.09
+  };
+}
+function newBubbleOffset() {
+  S.bubble.ox = rand(-0.9, 0.9);
+  S.bubble.oy = rand(-0.9, 0.9);
+  S.bubble.s = [0, 0, 0];
+  [1, 2, 3].forEach(i => { $('screw' + i).value = 0; $('screw' + i + 'Val').textContent = '0'; });
+  updateBubble();
+}
+function updateBubble() {
+  const { x, y } = bubblePos();
+  $('vialDot').style.left = (50 + x * 42) + '%';
+  $('vialDot').style.top = (50 - y * 42) + '%';
+  $('bubbleOffset').textContent = 'الإزاحة: ' + (Math.hypot(x, y) * 10).toFixed(1) + ' مم تقريبًا';
+  bubbleMesh.position.x = x * 0.055;
+  bubbleMesh.position.z = -y * 0.055;
+  alidade.rotation.x = y * 0.02;
+  alidade.rotation.z = -x * 0.02;
+  const centered = Math.abs(x) <= 0.12 && Math.abs(y) <= 0.12;
+  if (centered) {
+    $('bubbleState').textContent = 'الفقاعة في النص ✓ — الجهاز متسوّي تمام.';
+    $('bubbleState').style.color = 'var(--ok-text)';
+    $('step2Msg').textContent = 'تمام! الجهاز متسوّي — روح للخطوة 3 واقرأ القامة.';
+    $('step2Msg').className = 'msg ok';
+    completeStep(2);
+  } else {
+    $('bubbleState').textContent = 'لسه الفقاعة برّه النص — كمّل تحريك المسامير.';
+    $('bubbleState').style.color = 'var(--muted)';
+  }
+}
+[1, 2, 3].forEach(i => {
+  $('screw' + i).addEventListener('input', e => {
+    S.bubble.s[i - 1] = parseFloat(e.target.value);
+    $('screw' + i + 'Val').textContent = e.target.value;
+    screws[i - 1].rotation.y = parseFloat(e.target.value) * 0.6;
+    updateBubble();
+  });
+});
+$('btnRelevel').onclick = () => { newBubbleOffset(); $('step2Msg').textContent = ''; };
+newBubbleOffset();
+
+/* ----- الخطوة 3: المنظار والقراءة ----- */
+function newReading() {
+  S.reading = Math.round(rand(1.0, 1.9) * 1000) / 1000;
+  drawScope(S.reading);
+  $('readingInput').value = '';
+  $('readingMsg').textContent = '';
+}
+function drawScope(R) {
+  const c = $('scopeCanvas'), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  const top = R + 0.35, bot = R - 0.35;
+  const pxPerM = H / 0.7;
+  const yOf = v => (top - v) * pxPerM;
+  ctx.fillStyle = '#eef3ee'; ctx.fillRect(0, 0, W, H);
+  // جسم القامة
+  const sx = W * 0.30, sw = W * 0.40;
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(sx, 0, sw, H);
+  ctx.strokeStyle = '#141414'; ctx.lineWidth = 2; ctx.strokeRect(sx, 0, sw, H);
+  // تدريج كل 1 سم بالتناوب
+  for (let cm = Math.floor(bot * 100); cm < Math.ceil(top * 100); cm++) {
+    const y1 = yOf(cm / 100), y2 = yOf((cm + 1) / 100);
+    ctx.fillStyle = (cm % 2 === 0) ? '#141414' : '#ffffff';
+    ctx.fillRect(sx, y1, sw, Math.max(1, y2 - y1));
+  }
+  // أرقام كل 10 سم + خط عريض
+  ctx.fillStyle = '#c0392b'; ctx.font = 'bold 15px Cairo, sans-serif'; ctx.textAlign = 'left';
+  for (let dm = Math.ceil(bot * 10); dm <= Math.floor(top * 10); dm++) {
+    const v = dm / 10, y = yOf(v);
+    ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(sx, y); ctx.lineTo(sx + sw, y); ctx.stroke();
+    ctx.fillText(v.toFixed(1), sx + sw + 6, y + 5);
+  }
+  // الشعرات: الوسطى حمراء، والعلوية والسفلية رمادي
+  const hair = (v, color, w) => {
+    ctx.strokeStyle = color; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(0, yOf(v)); ctx.lineTo(W, yOf(v)); ctx.stroke();
+  };
+  hair(R + 0.10, '#888888', 1);
+  hair(R - 0.10, '#888888', 1);
+  hair(R, '#c0392b', 3);
+  // شعرة رأسية
+  ctx.strokeStyle = '#141414'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
+  // تسمية الشعرة الوسطى
+  ctx.fillStyle = '#c0392b'; ctx.font = 'bold 14px Cairo, sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText('← الشعرة الوسطى', W - 4, yOf(R) - 8);
+}
+$('btnAimStaff').onclick = () => {
+  S.aimYaw = 0;
+  $('step3Msg').textContent = 'التلسكوب بيلف ناحية القامة...';
+  $('step3Msg').className = 'msg info';
+  setTimeout(() => {
+    $('btnOpenScope').disabled = false;
+    $('step3Msg').textContent = 'التلسكوب مثبّت على القامة ✓ — افتح المنظار واقرأ.';
+    $('step3Msg').className = 'msg ok';
+  }, 900);
+};
+$('btnOpenScope').onclick = () => {
+  newReading();
+  $('scopeModal').classList.add('open');
+};
+$('scopeClose').onclick = () => $('scopeModal').classList.remove('open');
+$('scopeModal').addEventListener('click', e => { if (e.target === $('scopeModal')) $('scopeModal').classList.remove('open'); });
+$('btnNewReading').onclick = newReading;
+$('btnCheckReading').onclick = () => {
+  const v = parseFloat($('readingInput').value);
+  const msg = $('readingMsg');
+  if (isNaN(v)) { msg.textContent = 'اكتب القراءة بالأمتار الأول (مثال: 1.234).'; msg.className = 'msg err'; return; }
+  const diff = Math.abs(v - S.reading);
+  if (diff <= 0.005 + 1e-9) {
+    msg.textContent = 'صح ✓ — القراءة = ' + fmt3(S.reading) + ' م (الفرق ' + (diff * 1000).toFixed(0) + ' مم بس).';
+    msg.className = 'msg ok';
+    S.bs = S.reading;
+    $('readingSaved').hidden = false;
+    $('readingSaved').textContent = 'اتحفظت كقراءة خلفية للخطوة 4: ' + fmt3(S.bs) + ' م';
+    $('scopeModal').classList.remove('open');
+    $('step3Msg').textContent = 'القراءة صح ✓ — روح للخطوة 4 واحسب فرق المنسوب.';
+    $('step3Msg').className = 'msg ok';
+    completeStep(3);
+    renderDH();
+  } else {
+    S.score.attempts++; updateScore();
+    msg.textContent = 'غلط — الفرق ' + (diff * 1000).toFixed(0) + ' مم، والمسموح ±5 مم بس. بص على الشعرة الحمراء تاني وجرّب.';
+    msg.className = 'msg err';
+  }
+};
+
+/* ----- الخطوة 4: فرق المنسوب ----- */
+function newDHNumbers() {
+  S.elevA = Math.round(rand(10, 15) * 1000) / 1000;
+  if (S.bs == null) S.bs = Math.round(rand(1.2, 1.9) * 1000) / 1000;
+  S.fs = Math.round(rand(0.8, 1.8) * 1000) / 1000;
+  renderDH();
+}
+function renderDH() {
+  $('dhGiven').innerHTML =
+    'منسوب النقطة (أ) = <b>' + fmt3(S.elevA) + ' م</b><br>' +
+    'القراءة الخلفية على (أ) = <b>' + fmt3(S.bs != null ? S.bs : 0) + ' م</b><br>' +
+    'القراءة الأمامية على (ب) = <b>' + fmt3(S.fs != null ? S.fs : 0) + ' م</b>';
+}
+$('btnNewNumbers').onclick = () => { newDHNumbers(); $('dhMsg').textContent = ''; $('dhInput').value = ''; $('elevBInput').value = ''; };
+$('btnCheckDH').onclick = () => {
+  const dh = parseFloat($('dhInput').value);
+  const eb = parseFloat($('elevBInput').value);
+  const msg = $('dhMsg');
+  if (isNaN(dh) || isNaN(eb)) { msg.textContent = 'اكتب الإجابتين الأول.'; msg.className = 'msg err'; return; }
+  const trueDH = S.bs - S.fs;
+  const trueEB = S.elevA + trueDH;
+  const dhOk = Math.abs(dh - trueDH) <= 0.005 + 1e-9;
+  const ebOk = Math.abs(eb - trueEB) <= 0.005 + 1e-9;
+  if (dhOk && ebOk) {
+    msg.textContent = 'صح ✓ — فرق المنسوب = ' + fmt3(S.bs) + ' − ' + fmt3(S.fs) + ' = ' + fmt3(trueDH) + ' م، ومنسوب (ب) = ' + fmt3(S.elevA) + ' + ' + fmt3(trueDH) + ' = ' + fmt3(trueEB) + ' م.';
+    msg.className = 'msg ok';
+    completeStep(4);
+    if (S.exercise) {
+      msg.textContent += ' 🏁 خلصت التمرين! نتيجتك: ' + S.score.correct + ' من ' + S.score.max + ' صح، و' + S.score.attempts + ' محاولة غلط.';
+    }
+  } else {
+    S.score.attempts++; updateScore();
+    msg.textContent = 'لسه فيه غلط: ' + (!dhOk ? 'فرق المنسوب مش مظبوط — افتكر: خلفية − أمامية. ' : '') + (!ebOk ? 'منسوب (ب) مش مظبوط — منسوب (أ) + فرق المنسوب.' : '');
+    msg.className = 'msg err';
+  }
+};
+
+/* ----- وضع التمرين ----- */
+function resetExercise() {
+  S.done = {};
+  S.score = { correct: 0, attempts: 0, max: 3 };
+  updateScore();
+  S.mounted = false; instrument.visible = false; S.mountT = -1;
+  $('btnMount').disabled = false;
+  $('step1Msg').textContent = '';
+  ['1', '2', '3', '4'].forEach(n => { $('step' + n + 'Done').hidden = true; });
+  document.querySelectorAll('#stepNav button[data-step]').forEach(b => { b.disabled = +b.dataset.step !== 1; });
+  S.bs = null; S.fs = null; S.reading = null;
+  $('readingSaved').hidden = true;
+  $('step2Msg').textContent = ''; $('step3Msg').textContent = ''; $('dhMsg').textContent = '';
+  $('dhInput').value = ''; $('elevBInput').value = '';
+  newBubbleOffset();
+  newDHNumbers();
+  S.aimYaw = -0.9; S.curYaw = -0.9; alidade.rotation.y = S.curYaw;
+  $('btnOpenScope').disabled = true;
+  showStep(1);
+}
+$('btnExercise').onclick = () => {
+  S.exercise = !S.exercise;
+  $('btnExercise').classList.toggle('ex-on', S.exercise);
+  $('btnExercise').textContent = S.exercise ? '⏹️ إيقاف وضع التمرين' : '🏋️ وضع التمرين';
+  $('scoreBar').classList.toggle('show', S.exercise);
+  if (S.exercise) { resetExercise(); }
+};
+
+/* ----- الكاميرا ----- */
+$('btnResetCam').onclick = () => { camera.position.copy(CAM_HOME); controls.target.copy(TGT_HOME); };
+$('btnTopView').onclick = () => { camera.position.set(0.4, 7.5, 0.9); controls.target.set(0, 0.8, 0.9); };
+
+// أرقام أولية للخطوة 4 (لو الطالب دخل عليها من غير ما يخلّص 3)
+newDHNumbers();
+</script>
+<script>
+setTimeout(function(){ if(!window.__sim3dReady){ var e=document.getElementById('glError'); if(e) e.style.display='block'; } }, 8000);
+</script>
+</body>
+</html>

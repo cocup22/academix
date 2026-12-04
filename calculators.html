@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حاسبات مساحية مجانية — ACADEMIX</title>
+<meta name="description" content="حاسبات مساحية مجانية: حاسبة الميزانية، حاسبة الترافيرس، حاسبة مساحة من إحداثيات، وتحويل الزوايا — من غير تسجيل دخول.">
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+<style>
+  .calc-msg { color: var(--red); font-weight: 700; display: none; margin: 8px 0 0; }
+  .result-box {
+    background: var(--ok-bg); color: var(--ok-text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin-top: 14px; font-weight: 700; line-height: 2;
+  }
+  .result-box .big { font-size: 1.25rem; }
+  .calc-table input { width: 100%; min-width: 84px; text-align: left; direction: ltr; }
+  .calc-table td, .calc-table th { white-space: nowrap; }
+  .calc-table td.out { font-weight: 800; }
+  .row-del {
+    background: transparent; border: none; color: var(--red);
+    font-size: 1.1rem; font-weight: 900; cursor: pointer; padding: 2px 6px;
+  }
+  .calc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .example { font-size: .95rem; }
+  .example b { color: var(--text); }
+  .angle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+  .angle-grid input { text-align: left; direction: ltr; }
+  .calc-nav { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0; }
+  .calc-nav a {
+    padding: 8px 14px; border-radius: 20px; border: 1.5px solid var(--accent);
+    font-weight: 700; color: var(--text); text-decoration: none;
+  }
+  .calc-nav a:hover { background: var(--accent); color: #141414; }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a><a href="account.html">كورساتي</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <h1 style="margin-bottom:4px">🧮 حاسبات مساحية مجانية</h1>
+  <p class="muted">4 حاسبات تشتغل على طول من المتصفح — من غير تسجيل دخول ومن غير ما تدفع حاجة. اكتب أرقامك ودوس «احسب». كل حاسبة فيها مثال محلول جاهز تقدر تجرّبه بزرار واحد.</p>
+
+  <div class="calc-nav">
+    <a href="#calcLevel">📐 الميزانية</a>
+    <a href="#calcTraverse">🧭 الترافيرس</a>
+    <a href="#calcArea">📏 مساحة من إحداثيات</a>
+    <a href="#calcAngle">° تحويل الزوايا</a>
+  </div>
+
+  <!-- ============ 1) حاسبة الميزانية ============ -->
+  <section class="card" id="calcLevel" style="margin-bottom:22px">
+    <h2 style="margin-top:0">📐 حاسبة الميزانية</h2>
+    <p class="muted">منسوب الجهاز = منسوب النقطة المعلومة + القراءة الخلفية &nbsp;•&nbsp; فرق المنسوب = الخلفية − الأمامية &nbsp;•&nbsp; منسوب النقطة الجديدة = منسوب الجهاز − القراءة الأمامية. الصفوف بتتسلسل: منسوب النقطة الجديدة في صف بيبقى هو المنسوب المعلوم للصف اللي بعده.</p>
+
+    <div class="field">
+      <label>منسوب نقطة البداية (م)</label>
+      <input type="number" step="any" id="lvStartRL" value="10.000" dir="ltr" style="text-align:left;max-width:220px">
+    </div>
+
+    <div class="table-wrap">
+      <table class="calc-table">
+        <thead><tr>
+          <th>النقطة</th><th>قراءة خلفية (م)</th><th>قراءة أمامية (م)</th>
+          <th>منسوب الجهاز HI (م)</th><th>فرق المنسوب ΔH (م)</th><th>منسوب النقطة الجديدة (م)</th><th></th>
+        </tr></thead>
+        <tbody id="lvTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="calc-actions">
+      <button class="btn btn-primary" id="lvCalcBtn" type="button">احسب</button>
+      <button class="btn btn-outline" id="lvAddBtn" type="button">➕ ضيف نقطة</button>
+      <button class="btn btn-ghost" id="lvExampleBtn" type="button">جرّب المثال</button>
+      <button class="btn btn-ghost" id="lvClearBtn" type="button">امسح الجدول</button>
+    </div>
+    <p class="calc-msg" id="lvMsg"></p>
+    <div class="result-box" id="lvSummary" style="display:none"></div>
+
+    <div class="notice example">
+      <b>مثال محلول:</b> منسوب نقطة «أ» = 10.000 م، والقراءة الخلفية عليها 1.532 م →
+      منسوب الجهاز = 10.000 + 1.532 = <b>11.532 م</b>.
+      القراءة الأمامية على نقطة «ب» = 1.105 م → فرق المنسوب = 1.532 − 1.105 = <b>0.427 م</b>،
+      ومنسوب «ب» = 11.532 − 1.105 = <b>10.427 م</b>.
+      لو كملت من «ب»: خلفية 1.410 وأمامية 0.980 → منسوب الجهاز 11.837 م، وفرق المنسوب 0.430 م، ومنسوب النقطة الجديدة <b>10.857 م</b>.
+    </div>
+  </section>
+
+  <!-- ============ 2) حاسبة الترافيرس ============ -->
+  <section class="card" id="calcTraverse" style="margin-bottom:22px">
+    <h2 style="margin-top:0">🧭 حاسبة الترافيرس</h2>
+    <p class="muted">لكل ضلع: ΔE (شرق) = المسافة × sin(الانحراف) &nbsp;•&nbsp; ΔN (شمال) = المسافة × cos(الانحراف). خطأ القفل = √(مجموع ΔE)² + (مجموع ΔN)²، والدقة النسبية = خطأ القفل ÷ الطول الكلي. الانحراف بالدرجات العشرية — لو معاك درجات ودقايق وثواني حوّلها من حاسبة الزوايا تحت.</p>
+
+    <div class="table-wrap">
+      <table class="calc-table">
+        <thead><tr>
+          <th>الضلع</th><th>الانحراف (درجة)</th><th>المسافة (م)</th>
+          <th>ΔE شرق (م)</th><th>ΔN شمال (م)</th><th></th>
+        </tr></thead>
+        <tbody id="trTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="calc-actions">
+      <button class="btn btn-primary" id="trCalcBtn" type="button">احسب</button>
+      <button class="btn btn-outline" id="trAddBtn" type="button">➕ ضيف ضلع</button>
+      <button class="btn btn-ghost" id="trExampleBtn" type="button">جرّب المثال</button>
+      <button class="btn btn-ghost" id="trClearBtn" type="button">امسح الجدول</button>
+    </div>
+    <p class="calc-msg" id="trMsg"></p>
+    <div class="result-box" id="trResults" style="display:none"></div>
+
+    <div class="notice example">
+      <b>مثال محلول:</b> ترافيرس مربع 100×100 م، أضلاعه (0°، 100 م)، (90.1°، 100 م)، (180°، 100 م)، (270°، 100 م) →
+      مجموع ΔE = <b>0.000 م</b>، مجموع ΔN = <b>−0.175 م</b>، الطول الكلي 400 م،
+      خطأ القفل = √(0² + 0.175²) = <b>0.175 م</b>، والدقة النسبية = 0.175 ÷ 400 ≈ <b>1 : 2292</b>.
+    </div>
+  </section>
+
+  <!-- ============ 3) حاسبة المساحة من إحداثيات ============ -->
+  <section class="card" id="calcArea" style="margin-bottom:22px">
+    <h2 style="margin-top:0">📏 حاسبة مساحة من إحداثيات</h2>
+    <p class="muted">بطريقة شوليس (رباط الحذاء): المساحة = |مجموع (شرق<sub>ن</sub> × شمال<sub>ن+1</sub> − شرق<sub>ن+1</sub> × شمال<sub>ن</sub>)| ÷ 2. اكتب النقط بالترتيب حوالين الشكل (مع أو عكس عقارب الساعة)، ولازم 3 نقط على الأقل. الفدان = 4200.83 م²، والقيراط = 175.03 م²، والسهم = 7.29 م².</p>
+
+    <div class="table-wrap">
+      <table class="calc-table">
+        <thead><tr><th>النقطة</th><th>شرق E (م)</th><th>شمال N (م)</th><th></th></tr></thead>
+        <tbody id="arTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="calc-actions">
+      <button class="btn btn-primary" id="arCalcBtn" type="button">احسب</button>
+      <button class="btn btn-outline" id="arAddBtn" type="button">➕ ضيف نقطة</button>
+      <button class="btn btn-ghost" id="arExampleBtn" type="button">جرّب المثال</button>
+      <button class="btn btn-ghost" id="arClearBtn" type="button">امسح الجدول</button>
+    </div>
+    <p class="calc-msg" id="arMsg"></p>
+    <div class="result-box" id="arResults" style="display:none"></div>
+
+    <div class="notice example">
+      <b>مثال محلول:</b> مستطيل نقطُه (500، 800)، (600، 800)، (600، 850)، (500، 850) →
+      المساحة = <b>5,000 م²</b> = <b>1.190 فدان</b> = 1 فدان و4 قيراط و13.58 سهم.
+    </div>
+  </section>
+
+  <!-- ============ 4) تحويل الزوايا ============ -->
+  <section class="card" id="calcAngle" style="margin-bottom:22px">
+    <h2 style="margin-top:0">° تحويل الزوايا</h2>
+    <p class="muted">حوّل بين الدرجات والدقايق والثواني (DMS) والدرجات العشرية في الاتجاهين.</p>
+
+    <h3>من درجات ودقايق وثواني ← درجات عشرية</h3>
+    <div class="angle-grid">
+      <div class="field"><label>درجات °</label><input type="number" step="any" id="anD" value="55"></div>
+      <div class="field"><label>دقايق ′</label><input type="number" step="any" id="anM" value="25"></div>
+      <div class="field"><label>ثواني ″</label><input type="number" step="any" id="anS" value="50"></div>
+    </div>
+    <div class="calc-actions">
+      <button class="btn btn-primary" id="anToDecBtn" type="button">حوّل لدرجات عشرية</button>
+    </div>
+    <div class="result-box" id="anDecResult" style="display:none"></div>
+
+    <h3 style="margin-top:22px">من درجات عشرية ← درجات ودقايق وثواني</h3>
+    <div class="field"><label>الزاوية بالدرجات العشرية</label><input type="number" step="any" id="anDec" value="55.4306" style="max-width:220px"></div>
+    <div class="calc-actions">
+      <button class="btn btn-primary" id="anToDmsBtn" type="button">حوّل لـ DMS</button>
+    </div>
+    <p class="calc-msg" id="anMsg"></p>
+    <div class="result-box" id="anDmsResult" style="display:none"></div>
+
+    <div class="notice example">
+      <b>مثال محلول:</b> 55° 25′ 50″ = 55 + 25÷60 + 50÷3600 = <b>55.430556°</b>،
+      و55.4306° = <b>55° 25′ 50.2″</b>.
+    </div>
+  </section>
+
+  <p class="muted" style="text-align:center">الأرقام دي للحساب والمراجعة السريعة في الموقع — للشغل الرسمي راجع دايمًا بحساب تاني أو ببرنامج متخصص.</p>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function num(v) { var x = parseFloat(v); return isFinite(x) ? x : NaN; }
+  function f2(x) { return x.toFixed(2); }
+  function f3(x) { return x.toFixed(3); }
+  function f6(x) { return x.toFixed(6); }
+  function msg(el, txt) { el.textContent = txt || ''; el.style.display = txt ? 'block' : 'none'; }
+  function showBox(el, html) { el.innerHTML = html; el.style.display = 'block'; }
+  function hideBox(el) { el.style.display = 'none'; }
+  function fmtNum(x) { return x.toLocaleString('en-US', { maximumFractionDigits: 3 }); }
+
+  /* ================= 1) حاسبة الميزانية ================= */
+  var lvBody = $('lvTableBody');
+  function lvRenumber() {
+    Array.prototype.forEach.call(lvBody.querySelectorAll('tr'), function (tr, i) {
+      tr.querySelector('.lv-name').textContent = 'نقطة ' + (i + 1);
+    });
+  }
+  function lvAddRow(bs, fs) {
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td class="lv-name"></td>' +
+      '<td><input type="number" step="any" class="lv-bs" value="' + (bs == null ? '' : bs) + '"></td>' +
+      '<td><input type="number" step="any" class="lv-fs" value="' + (fs == null ? '' : fs) + '"></td>' +
+      '<td class="out lv-hi">—</td><td class="out lv-dh">—</td><td class="out lv-new">—</td>' +
+      '<td><button type="button" class="row-del" title="احذف الصف">✕</button></td>';
+    tr.querySelector('.row-del').addEventListener('click', function () {
+      tr.remove(); lvRenumber(); lvCompute();
+    });
+    lvBody.appendChild(tr);
+    lvRenumber();
+    return tr;
+  }
+  function lvFillExample() {
+    lvBody.innerHTML = '';
+    lvAddRow(1.532, 1.105);
+    lvAddRow(1.410, 0.980);
+    $('lvStartRL').value = '10.000';
+    lvCompute();
+  }
+  function lvCompute() {
+    var start = num($('lvStartRL').value);
+    var rows = lvBody.querySelectorAll('tr');
+    if (isNaN(start)) { msg($('lvMsg'), 'اكتب منسوب نقطة البداية رقم صحيح.'); hideBox($('lvSummary')); return; }
+    if (!rows.length) { msg($('lvMsg'), 'ضيف نقطة واحدة على الأقل.'); hideBox($('lvSummary')); return; }
+    msg($('lvMsg'), '');
+    var rlKnown = start, lastRL = start, ok = true;
+    Array.prototype.forEach.call(rows, function (tr) {
+      var bs = num(tr.querySelector('.lv-bs').value);
+      var fs = num(tr.querySelector('.lv-fs').value);
+      var hiC = tr.querySelector('.lv-hi'), dhC = tr.querySelector('.lv-dh'), newC = tr.querySelector('.lv-new');
+      if (isNaN(bs) || isNaN(fs)) {
+        ok = false; hiC.textContent = '—'; dhC.textContent = '—'; newC.textContent = '—'; return;
+      }
+      var hi = rlKnown + bs;
+      var dh = bs - fs;
+      var rlNew = hi - fs;
+      hiC.textContent = f3(hi);
+      dhC.textContent = (dh >= 0 ? '+' : '') + f3(dh);
+      newC.textContent = f3(rlNew);
+      rlKnown = rlNew; lastRL = rlNew;
+    });
+    if (!ok) { msg($('lvMsg'), 'في قراءة ناقصة — اكتب الخلفية والأمامية لكل صف.'); hideBox($('lvSummary')); return; }
+    showBox($('lvSummary'),
+      'منسوب نقطة البداية: <span class="big">' + f3(start) + ' م</span><br>' +
+      'منسوب آخر نقطة: <span class="big">' + f3(lastRL) + ' م</span>');
+  }
+  $('lvCalcBtn').addEventListener('click', lvCompute);
+  $('lvAddBtn').addEventListener('click', function () { lvAddRow(); });
+  $('lvExampleBtn').addEventListener('click', lvFillExample);
+  $('lvClearBtn').addEventListener('click', function () { lvBody.innerHTML = ''; hideBox($('lvSummary')); msg($('lvMsg'), ''); });
+
+  /* ================= 2) حاسبة الترافيرس ================= */
+  var trBody = $('trTableBody');
+  function trRenumber() {
+    Array.prototype.forEach.call(trBody.querySelectorAll('tr'), function (tr, i) {
+      tr.querySelector('.tr-name').textContent = 'ضلع ' + (i + 1);
+    });
+  }
+  function trAddRow(brg, dist) {
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td class="tr-name"></td>' +
+      '<td><input type="number" step="any" class="tr-brg" value="' + (brg == null ? '' : brg) + '"></td>' +
+      '<td><input type="number" step="any" class="tr-dist" value="' + (dist == null ? '' : dist) + '"></td>' +
+      '<td class="out tr-de">—</td><td class="out tr-dn">—</td>' +
+      '<td><button type="button" class="row-del" title="احذف الصف">✕</button></td>';
+    tr.querySelector('.row-del').addEventListener('click', function () {
+      tr.remove(); trRenumber(); trCompute();
+    });
+    trBody.appendChild(tr);
+    trRenumber();
+    return tr;
+  }
+  function trFillExample() {
+    trBody.innerHTML = '';
+    trAddRow(0, 100); trAddRow(90.1, 100); trAddRow(180, 100); trAddRow(270, 100);
+    trCompute();
+  }
+  function trCompute() {
+    var rows = trBody.querySelectorAll('tr');
+    if (!rows.length) { msg($('trMsg'), 'ضيف ضلع واحد على الأقل.'); hideBox($('trResults')); return; }
+    var sE = 0, sN = 0, sD = 0, ok = true;
+    Array.prototype.forEach.call(rows, function (tr) {
+      var brg = num(tr.querySelector('.tr-brg').value);
+      var d = num(tr.querySelector('.tr-dist').value);
+      var deC = tr.querySelector('.tr-de'), dnC = tr.querySelector('.tr-dn');
+      if (isNaN(brg) || isNaN(d)) { ok = false; deC.textContent = '—'; dnC.textContent = '—'; return; }
+      var r = brg * Math.PI / 180;
+      var dE = d * Math.sin(r), dN = d * Math.cos(r);
+      deC.textContent = f3(dE); dnC.textContent = f3(dN);
+      sE += dE; sN += dN; sD += d;
+    });
+    if (!ok) { msg($('trMsg'), 'في ضلع ناقص — اكتب الانحراف والمسافة لكل ضلع.'); hideBox($('trResults')); return; }
+    msg($('trMsg'), '');
+    var closure = Math.sqrt(sE * sE + sN * sN);
+    var rel = sD > 0 && closure > 0 ? Math.round(sD / closure) : (closure === 0 ? '∞' : '—');
+    showBox($('trResults'),
+      'مجموع ΔE (شرق): <b>' + f3(sE) + ' م</b> &nbsp;•&nbsp; مجموع ΔN (شمال): <b>' + f3(sN) + ' م</b><br>' +
+      'الطول الكلي: <b>' + f3(sD) + ' م</b><br>' +
+      'خطأ القفل: <span class="big">' + f3(closure) + ' م</span><br>' +
+      'الدقة النسبية: <span class="big">1 : ' + rel + '</span>');
+  }
+  $('trCalcBtn').addEventListener('click', trCompute);
+  $('trAddBtn').addEventListener('click', function () { trAddRow(); });
+  $('trExampleBtn').addEventListener('click', trFillExample);
+  $('trClearBtn').addEventListener('click', function () { trBody.innerHTML = ''; hideBox($('trResults')); msg($('trMsg'), ''); });
+
+  /* ================= 3) حاسبة المساحة ================= */
+  var arBody = $('arTableBody');
+  var FEDDAN = 4200.83, QIRAT = 4200.83 / 24, SAHM = QIRAT / 24;
+  function arRenumber() {
+    Array.prototype.forEach.call(arBody.querySelectorAll('tr'), function (tr, i) {
+      tr.querySelector('.ar-name').textContent = 'نقطة ' + (i + 1);
+    });
+  }
+  function arAddRow(e, n) {
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td class="ar-name"></td>' +
+      '<td><input type="number" step="any" class="ar-e" value="' + (e == null ? '' : e) + '"></td>' +
+      '<td><input type="number" step="any" class="ar-n" value="' + (n == null ? '' : n) + '"></td>' +
+      '<td><button type="button" class="row-del" title="احذف الصف">✕</button></td>';
+    tr.querySelector('.row-del').addEventListener('click', function () {
+      tr.remove(); arRenumber(); arCompute();
+    });
+    arBody.appendChild(tr);
+    arRenumber();
+    return tr;
+  }
+  function arFillExample() {
+    arBody.innerHTML = '';
+    arAddRow(500, 800); arAddRow(600, 800); arAddRow(600, 850); arAddRow(500, 850);
+    arCompute();
+  }
+  function arCompute() {
+    var rows = arBody.querySelectorAll('tr');
+    if (rows.length < 3) { msg($('arMsg'), 'لازم 3 نقط على الأقل عشان تحسب مساحة.'); hideBox($('arResults')); return; }
+    var pts = [], ok = true;
+    Array.prototype.forEach.call(rows, function (tr) {
+      var e = num(tr.querySelector('.ar-e').value);
+      var n = num(tr.querySelector('.ar-n').value);
+      if (isNaN(e) || isNaN(n)) { ok = false; return; }
+      pts.push([e, n]);
+    });
+    if (!ok) { msg($('arMsg'), 'في نقطة ناقصة — اكتب الشرق والشمال لكل نقطة.'); hideBox($('arResults')); return; }
+    msg($('arMsg'), '');
+    var acc = 0;
+    for (var i = 0; i < pts.length; i++) {
+      var p1 = pts[i], p2 = pts[(i + 1) % pts.length];
+      acc += p1[0] * p2[1] - p2[0] * p1[1];
+    }
+    var area = Math.abs(acc) / 2;
+    var fed = area / FEDDAN;
+    var wholeF = Math.floor(fed);
+    var rem1 = area - wholeF * FEDDAN;
+    var qirat = Math.floor(rem1 / QIRAT);
+    var rem2 = rem1 - qirat * QIRAT;
+    var sahm = rem2 / SAHM;
+    showBox($('arResults'),
+      'المساحة: <span class="big">' + fmtNum(Math.round(area * 100) / 100) + ' م²</span><br>' +
+      'بالفدان: <span class="big">' + f3(fed) + ' فدان</span><br>' +
+      'التفصيلة: <b>' + wholeF + ' فدان و' + qirat + ' قيراط و' + f2(sahm) + ' سهم</b>');
+  }
+  $('arCalcBtn').addEventListener('click', arCompute);
+  $('arAddBtn').addEventListener('click', function () { arAddRow(); });
+  $('arExampleBtn').addEventListener('click', arFillExample);
+  $('arClearBtn').addEventListener('click', function () { arBody.innerHTML = ''; hideBox($('arResults')); msg($('arMsg'), ''); });
+
+  /* ================= 4) تحويل الزوايا ================= */
+  function anToDec() {
+    var d = num($('anD').value), m = num($('anM').value), s = num($('anS').value);
+    if (isNaN(d) || isNaN(m) || isNaN(s)) { msg($('anMsg'), 'اكتب الدرجات والدقايق والثواني أرقام.'); hideBox($('anDecResult')); return; }
+    if (m < 0 || m >= 60 || s < 0 || s >= 60) { msg($('anMsg'), 'الدقايق والثواني لازم يكونوا من 0 لحد أقل من 60.'); hideBox($('anDecResult')); return; }
+    msg($('anMsg'), '');
+    var dec = d + m / 60 + s / 3600;
+    showBox($('anDecResult'),
+      d + '° ' + m + '′ ' + s + '″ = <span class="big">' + f6(dec) + '°</span>');
+  }
+  function anToDms() {
+    var dec = num($('anDec').value);
+    if (isNaN(dec) || dec < 0) { msg($('anMsg'), 'اكتب الزاوية بالدرجات العشرية رقم موجب.'); hideBox($('anDmsResult')); return; }
+    msg($('anMsg'), '');
+    var D = Math.floor(dec);
+    var remM = (dec - D) * 60;
+    var M = Math.floor(remM);
+    var S = (remM - M) * 60;
+    showBox($('anDmsResult'),
+      f6(dec) + '° = <span class="big">' + D + '° ' + M + '′ ' + S.toFixed(1) + '″</span>');
+  }
+  $('anToDecBtn').addEventListener('click', anToDec);
+  $('anToDmsBtn').addEventListener('click', anToDms);
+
+  /* تشغيل الأمثلة الافتراضية أول ما الصفحة تفتح */
+  lvFillExample();
+  trFillExample();
+  arFillExample();
+  anToDec();
+  anToDms();
+})();
+</script>
+</body>
+</html>

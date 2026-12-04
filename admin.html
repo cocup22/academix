@@ -35,6 +35,7 @@
       <button data-tab="subs">الاشتراكات</button>
       <button data-tab="students">الطلاب</button>
       <button data-tab="offline">الحضور الأوفلاين</button>
+      <button data-tab="training">التدريب الميداني <span id="trainingCount"></span></button>
     </div>
 
     <!-- الكورسات -->
@@ -132,6 +133,14 @@
       <div class="field"><label>فلتر بالكورس</label><select id="offCourseFilter"><option value="">كل الكورسات</option></select></div>
       <div id="offTable"></div>
     </section>
+
+    <!-- التدريب الميداني -->
+    <section class="tab-pane" id="pane-training">
+      <div class="field"><label>عرض</label>
+        <select id="trainingFilter"><option value="pending">المعلّق بس</option><option value="all">الكل</option></select>
+      </div>
+      <div id="trainingTable"></div>
+    </section>
   </div>
 </main>
 
@@ -163,6 +172,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   bindCourseForm(); bindLessonForm(); bindPrices(); bindPaySettings();
   $('#reqFilter').onchange = renderRequests;
   $('#offCourseFilter').onchange = renderOffline;
+  $('#trainingFilter').onchange = renderTraining;
 });
 
 async function loadAll() {
@@ -170,7 +180,7 @@ async function loadAll() {
   const { data } = await sb.from('courses').select('*').order('sort_order').order('created_at');
   COURSES = data || [];
   renderCourses(); renderLessonCourseSelect(); renderLessons(); renderPricesTab(); renderPaySettingsTab();
-  renderRequests(); renderSubs(); renderStudents(); renderOffline();
+  renderRequests(); renderSubs(); renderStudents(); renderOffline(); renderTraining();
 }
 
 /* ---------- الكورسات ---------- */
@@ -461,6 +471,30 @@ window.setOffStatus = async (id, status) => {
   if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
   toast(status === 'confirmed' ? 'تم تأكيد الحضور ✓' : 'تم إلغاء التسجيل');
   await renderOffline();
+};
+
+/* ---------- التدريب الميداني ---------- */
+async function renderTraining() {
+  const filter = $('#trainingFilter').value;
+  let q = sb.from('training_bookings').select('*, profiles!training_bookings_student_id_fkey(email,full_name)').order('created_at', { ascending: false });
+  if (filter === 'pending') q = q.eq('status', 'pending');
+  const { data } = await q;
+  const rows = data || [];
+  const pendingN = rows.filter(r => r.status === 'pending').length;
+  $('#trainingCount').textContent = filter === 'pending' && pendingN ? '(' + pendingN + ')' : '';
+  $('#trainingTable').innerHTML = rows.length ? '<div class="table-wrap"><table><tr><th>الطالب</th><th>الموبايل</th><th>التاريخ المفضل</th><th>ملاحظات</th><th>الحالة</th><th>إجراءات</th></tr>' +
+    rows.map(r => '<tr><td>' + esc((r.name || r.profiles?.full_name || '') + ' — ' + (r.profiles?.email || '')) + '</td><td dir="ltr">' + esc(r.phone) + '</td><td>' + fmtDate(r.preferred_date) + '</td><td>' + esc(r.notes || '—') + '</td>' +
+    '<td><span class="badge ' + (r.status === 'confirmed' ? 'badge-approved' : r.status === 'cancelled' ? 'badge-cancelled' : 'badge-pending') + '">' + ({ pending: 'معلّق', confirmed: 'مؤكد', cancelled: 'ملغي' }[r.status] || r.status) + '</span></td>' +
+    '<td>' + (r.status === 'pending'
+      ? '<button class="btn btn-sm btn-green" onclick="setTrainingStatus(\'' + r.id + '\',\'confirmed\')">تأكيد الحجز</button> <button class="btn btn-sm btn-danger" onclick="setTrainingStatus(\'' + r.id + '\',\'cancelled\')">إلغاء</button>'
+      : '<span class="muted small">' + fmtDate(r.created_at) + '</span>') + '</td></tr>').join('') + '</table></div>'
+    : '<p class="empty">مفيش حجوزات تدريب' + (filter === 'pending' ? ' معلّقة' : '') + '.</p>';
+}
+window.setTrainingStatus = async (id, status) => {
+  const { error } = await sb.from('training_bookings').update({ status }).eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast(status === 'confirmed' ? 'تم تأكيد الحجز ✓' : 'تم إلغاء الحجز');
+  await renderTraining();
 };
 </script>
 </body>

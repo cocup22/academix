@@ -23,6 +23,8 @@
 
 <main class="container section">
   <div id="courseBox"><p class="empty">جاري تحميل الكورس...</p></div>
+  <div id="simBox" style="margin-top:16px"></div>
+  <div id="quizBox" style="margin-top:16px"></div>
 
   <h2>الدروس</h2>
   <div id="lessonList"></div>
@@ -51,6 +53,43 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { data: course } = await sb.from('courses').select('*').eq('id', id).single();
   if (!course) { $('#courseBox').innerHTML = '<p class="empty">الكورس ده مش موجود.</p>'; return; }
   COURSE = course;
+
+  // بطاقة المحاكاة التفاعلية (3D) للكورس المناسب — مجانية ومن غير تسجيل دخول
+  const simBox = $('#simBox');
+  if (simBox) {
+    if (/ميزان/.test(course.title)) {
+      simBox.innerHTML = '<div class="card" style="border:2px solid var(--accent)">' +
+        '<h3 style="margin-top:0">📐 جرّب جهاز الميزان بنفسك</h3>' +
+        '<p class="muted">محاكاة تفاعلية ثلاثية الأبعاد (3D) — ثبّت الجهاز على الحامل، سوّي الفقاعة، اقرأ القامة من المنظار، واحسب فرق المنسوب. مجانية ومن غير تسجيل دخول.</p>' +
+        '<div class="actions"><a class="btn btn-accent" href="sim-level.html">افتح محاكاة الميزان</a></div></div>';
+    } else if (/توتال/.test(course.title)) {
+      simBox.innerHTML = '<div class="card" style="border:2px solid var(--accent)">' +
+        '<h3 style="margin-top:0">🎯 جرّب التوتال ستيشن بنفسك</h3>' +
+        '<p class="muted">محاكاة تفاعلية ثلاثية الأبعاد (3D) — تمركز فوق النقطة وسوّي الجهاز، قيس الزوايا والمسافات، واحسب إحداثيات النقطة. مجانية ومن غير تسجيل دخول.</p>' +
+        '<div class="actions"><a class="btn btn-accent" href="sim-total.html">افتح محاكاة التوتال ستيشن</a></div>' +
+        '<div class="actions" style="margin-top:8px"><a class="btn btn-outline" href="sim-traverse.html">🔺 جرّب محاكاة الترافيرس</a></div></div>';
+    } else if (/GPS|GNSS/.test(course.title)) {
+      simBox.innerHTML = '<div class="card" style="border:2px solid var(--accent)">' +
+        '<h3 style="margin-top:0">🛰️ جرّب الـ GPS / GNSS بنفسك</h3>' +
+        '<p class="muted">محاكاة تفاعلية ثلاثية الأبعاد (3D) — شوف الأقمار وهي بتدور، جرّب عدد الأقمار وتوزيعهم على الـ PDOP، واعرف الفرق بين RTK والرصد الساكن والمنفرد. مجانية ومن غير تسجيل دخول.</p>' +
+        '<div class="actions"><a class="btn btn-accent" href="sim-gps.html">افتح محاكاة GPS / GNSS</a></div></div>';
+    }
+  }
+
+  // بطاقة بنك الأسئلة للكورس المناسب — مجانية ومن غير تسجيل دخول
+  const quizBox = $('#quizBox');
+  if (quizBox) {
+    let quizCat = null, quizLabel = '';
+    if (/ميزان/.test(course.title)) { quizCat = 'level'; quizLabel = 'أسئلة الميزان'; }
+    else if (/توتال/.test(course.title)) { quizCat = 'total'; quizLabel = 'أسئلة التوتال ستيشن'; }
+    else if (/GPS|GNSS/.test(course.title)) { quizCat = 'gps'; quizLabel = 'أسئلة الـGPS'; }
+    if (quizCat) {
+      quizBox.innerHTML = '<div class="card" style="border:2px solid var(--accent)">' +
+        '<h3 style="margin-top:0">🧠 اختبر نفسك — ' + quizLabel + '</h3>' +
+        '<p class="muted">10 أسئلة اختيار من متعدد على الكورس ده، مع التصحيح الفوري والشرح بعد كل سؤال. مجانية ومن غير تسجيل دخول.</p>' +
+        '<div class="actions"><a class="btn btn-accent" href="quiz.html?cat=' + quizCat + '">ابدأ الأسئلة</a></div></div>';
+    }
+  }
 
   const { data: lessons } = await sb.from('lessons').select('*').eq('course_id', id).order('sort_order').order('created_at');
   LESSONS = lessons || [];

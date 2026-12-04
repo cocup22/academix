@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شيتات إكسيل جاهزة — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main">
+      <a href="index.html">الرئيسية</a>
+      <a href="index.html#courses">الكورسات</a>
+      <a href="sheets.html">الشيتات</a>
+      <a href="account.html">كورساتي</a>
+    </nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <h1 style="margin:4px 0">شيتات إكسيل جاهزة 📊</h1>
+  <p class="muted">شيتات مساحة جاهزة للشغل على طول — فيها مثال محلول ومعادلات شغالة، تكتب قراءاتك بس والنتائج تطلع لوحدها. اطلب الشيت اللي محتاجه وهنبعتهولك بعد الدفع.</p>
+
+  <div class="grid">
+    <div class="card" id="sheet-level">
+      <div class="cover">📐</div>
+      <h3>شيت الميزانية</h3>
+      <p class="muted">جدول ميزانية كامل بطريقة منسوب سطح الميزان — للرفع المساحي وحساب المناسيب.</p>
+      <p class="small">جواه إيه:<br>• قراءة خلفية ومتوسطة وأمامية<br>• منسوب سطح الميزان والمنسوب بيتحسبوا لوحدهم<br>• مثال محلول 5 نقاط + صفوف فاضية لشغلك<br>• تحقق تلقائي: مجموع الخلفية − الأمامية</p>
+      <p><b>السعر: يحدده الأدمن</b></p>
+      <div class="actions"><button class="btn btn-primary order-btn" type="button" data-sheet="شيت الميزانية">اطلب الشيت</button></div>
+    </div>
+
+    <div class="card" id="sheet-traverse">
+      <div class="cover">🧭</div>
+      <h3>شيت الترافيرس</h3>
+      <p class="muted">جدول ترافيرس — من الانحراف والمسافة لإحداثيات النقاط، مع حساب خطأ القفل.</p>
+      <p class="small">جواه إيه:<br>• ΔE و ΔN والإحداثيات بمعادلات شغالة<br>• مثال ترافيرس مغلق 3 أضلاع<br>• خطأ القفل والدقة النسبية بيتحسبوا لوحدهم<br>• غيّر إحداثي البداية والجدول كله يتحدث</p>
+      <p><b>السعر: يحدده الأدمن</b></p>
+      <div class="actions"><button class="btn btn-primary order-btn" type="button" data-sheet="شيت الترافيرس">اطلب الشيت</button></div>
+    </div>
+
+    <div class="card" id="sheet-cutfill">
+      <div class="cover">⛏️</div>
+      <h3>شيت حصر الحفر والردم</h3>
+      <p class="muted">حصر كميات الحفر والردم بشبكة مناسيب — اكتب مناسيب الأرض والتصميم وخد الحجوم.</p>
+      <p class="small">جواه إيه:<br>• شبكة 4×4 لمناسيب الأرض والتصميم<br>• عمق كل نقطة وحجم كل خلية بمعادلات<br>• إجمالي الحفر والردم والصافي<br>• مثال محلول: حفر 50 م³ وردم 36.25 م³</p>
+      <p><b>السعر: يحدده الأدمن</b></p>
+      <div class="actions"><button class="btn btn-primary order-btn" type="button" data-sheet="شيت حصر الحفر والردم">اطلب الشيت</button></div>
+    </div>
+  </div>
+
+  <div id="orderBox" class="notice" style="display:none;margin-top:24px">
+    <h3 style="margin-top:0">طلب: <span id="orderSheetName"></span></h3>
+    <p>السعر: <b>يحدده الأدمن</b> — هنبلغك بيه بعد الطلب.</p>
+    <p>للدفع: حوّل على <b id="payMethod">إنستا باي / فودافون كاش</b> على الرقم <b id="payNumber">...</b></p>
+    <p>بعد التحويل: ابعت سكرين شوت الإيصال للأدمن مع اسم الشيت (<span id="orderSheetName2"></span>)، وهيبعتلك ملف الإكسيل.</p>
+  </div>
+
+  <div class="notice warn">
+    <b>ملحوظة:</b> الشيتات للاستخدام الشخصي في شغلك ودراستك، وكل شيت فيه مثال محلول تقدر تمسحه وتكتب قراءاتك مكانه.
+  </div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  // رقم الدفع من إعدادات الموقع
+  try {
+    const settings = await loadSettings();
+    const num = (settings.payment_number || '').trim();
+    const method = (settings.payment_method || '').trim();
+    document.getElementById('payNumber').textContent = num || 'اسأل الأدمن على رقم التحويل';
+    if (method) {
+      document.getElementById('payMethod').textContent =
+        method === 'instapay' ? 'إنستا باي' : method === 'vodafone' ? 'فودافون كاش' : method;
+    }
+  } catch (e) {
+    document.getElementById('payNumber').textContent = 'اسأل الأدمن على رقم التحويل';
+  }
+
+  document.querySelectorAll('.order-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const name = btn.getAttribute('data-sheet');
+      document.getElementById('orderSheetName').textContent = name;
+      document.getElementById('orderSheetName2').textContent = name;
+      const box = document.getElementById('orderBox');
+      box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  });
+});
+</script>
+</body>
+</html>

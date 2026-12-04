@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>التدريب الميداني — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+<style>
+input[type=date] { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; font-family: inherit; font-size: 1rem; background: var(--input-bg); color: var(--text); }
+input[type=date]:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a><a href="account.html">كورساتي</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <p class="muted"><a href="index.html">← الرئيسية</a></p>
+  <h1 style="margin:4px 0">تدريب ميداني عملي — يوم في الموقع 🏗️</h1>
+  <p class="muted">يوم كامل بالأجهزة الحقيقية في القاهرة: هتثبّت الميزان والتوتال بنفسك وتشتغل بيهم في الميدان، مش شرح على ورق.</p>
+
+  <div class="grid">
+    <div class="card"><h3>📍 المكان</h3><p>القاهرة<br><span class="muted small">نقطة التجمع بتتحدد بعد تأكيد الحجز</span></p></div>
+    <div class="card"><h3>💰 السعر</h3><p class="price">500 ج.م للفرد</p></div>
+    <div class="card"><h3>👥 المجموعة</h3><p>10 أفراد بحد أقصى<br><span class="muted small">عشان كل واحد يشتغل بالجهاز بنفسه</span></p></div>
+    <div class="card"><h3>⏱️ المدة</h3><p>يوم كامل<br><span class="muted small">تدريب عملي في الموقع</span></p></div>
+  </div>
+
+  <h2 style="margin-top:28px">هتعمل إيه في اليوم؟</h2>
+  <div class="card">
+    <p>✅ تثبيت الميزان والتوتال على الحامل الثلاثي والتمركز فوق النقطة</p>
+    <p>✅ تسوية الفقاعة وضبط الجهاز قبل الشغل</p>
+    <p>✅ قراءة القامة من المنظار وحساب المناسيب في الميدان</p>
+    <p>✅ قياس زوايا ومسافات بالتوتال ستيشن وحساب إحداثيات</p>
+    <p>✅ تطبيق عملي على ترافيرس وميزانية حقيقية</p>
+  </div>
+
+  <h2 style="margin-top:28px">احجز مكانك</h2>
+  <div id="trainingBox">
+    <div class="card form-box" style="margin:0">
+      <form id="trainingForm">
+        <div class="field"><label>الاسم</label><input type="text" id="tbName" required></div>
+        <div class="field"><label>رقم الموبايل</label><input type="tel" id="tbPhone" dir="ltr" style="text-align:left" required placeholder="01xxxxxxxxx"></div>
+        <div class="field"><label>التاريخ المفضل</label><input type="date" id="tbDate" required></div>
+        <div class="field"><label>ملاحظات (اختياري)</label><textarea id="tbNotes" placeholder="أي حاجة عايز تبلغنا بيها..."></textarea></div>
+        <button class="btn btn-primary btn-block" type="submit">احجز مكاني — 500 ج.م</button>
+      </form>
+    </div>
+  </div>
+  <div id="myBookings"></div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+const TRAINING_PRICE = 500;
+const TRAINING_LABELS = { pending: 'معلّق', confirmed: 'مؤكد', cancelled: 'ملغي' };
+const TRAINING_BADGES = { pending: 'badge-pending', confirmed: 'badge-approved', cancelled: 'badge-cancelled' };
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const settings = await loadSettings();
+  const user = await currentUser();
+  const box = $('#trainingBox');
+
+  if (!user) {
+    box.innerHTML = '<div class="notice"><b>لازم تسجّل دخول الأول عشان تحجز.</b><br>الحجز مرتبط بحسابك عشان نقدر نأكد مكانك ونبعت لك تفاصيل التجمع.<div style="margin-top:12px"><a class="btn btn-primary" href="auth.html">سجّل دخول / اعمل حساب</a></div></div>';
+    return;
+  }
+
+  const profile = await currentProfile();
+  $('#tbName').value = profile.full_name || '';
+  $('#tbPhone').value = profile.phone || '';
+  const _t = new Date(), _p = n => String(n).padStart(2, '0');
+  $('#tbDate').min = _t.getFullYear() + '-' + _p(_t.getMonth() + 1) + '-' + _p(_t.getDate());
+
+  async function renderMyBookings() {
+    const { data } = await sb.from('training_bookings').select('*').eq('student_id', user.id).order('created_at', { ascending: false });
+    const rows = data || [];
+    $('#myBookings').innerHTML = rows.length
+      ? '<h3 style="margin-top:28px">حجوزاتي</h3><div class="table-wrap"><table><tr><th>التاريخ المفضل</th><th>الموبايل</th><th>الحالة</th><th>تاريخ الحجز</th></tr>' +
+        rows.map(r => '<tr><td>' + fmtDate(r.preferred_date) + '</td><td dir="ltr">' + esc(r.phone) + '</td><td><span class="badge ' + (TRAINING_BADGES[r.status] || '') + '">' + (TRAINING_LABELS[r.status] || r.status) + '</span></td><td>' + fmtDate(r.created_at) + '</td></tr>').join('') + '</table></div>'
+      : '';
+  }
+
+  $('#trainingForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $('#tbName').value.trim();
+    const phone = $('#tbPhone').value.trim();
+    const preferredDate = $('#tbDate').value;
+    const notes = $('#tbNotes').value.trim();
+    if (!name) { toast('اكتب اسمك', 'err'); return; }
+    if (!/^01[0-9]{9}$/.test(phone)) { toast('رقم الموبايل لازم يكون 11 رقم يبدأ بـ 01', 'err'); return; }
+    if (!preferredDate) { toast('اختار التاريخ المفضل', 'err'); return; }
+    const { error } = await sb.from('training_bookings').insert({
+      student_id: user.id, name, phone,
+      preferred_date: preferredDate, notes, status: 'pending'
+    });
+    if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+    const method = settings.payment_method || 'instapay';
+    const methodLabel = method === 'vodafone' ? 'فودافون كاش' : method === 'both' ? 'إنستا باي أو فودافون كاش' : 'إنستا باي';
+    const payNumber = settings.payment_number || '';
+    const payName = settings.payment_name || '';
+    const payHtml = payNumber
+      ? '<p style="margin-top:10px">عشان نثبّت حجزك حوّل <b>' + fmtEGP(TRAINING_PRICE) + '</b> على ' + esc(methodLabel) + ' — الرقم: <b dir="ltr">' + esc(payNumber) + '</b>' + (payName ? ' (' + esc(payName) + ')' : '') + '.<br>بعد التحويل الأدمن هيأكد حجزك ويبعت لك نقطة التجمع والتفاصيل.</p>'
+      : '<p style="margin-top:10px">الأدمن هيراجع حجزك ويبعت لك تفاصيل الدفع ونقطة التجمع.</p>';
+    box.innerHTML = '<div class="notice"><b>✓ تم استلام حجزك!</b><br>حجزك دلوقتي معلّق لحد ما الأدمن يأكده.' + payHtml + '</div>';
+    toast('تم استلام حجزك ✓');
+    await renderMyBookings();
+  };
+
+  await renderMyBookings();
+});
+</script>
+</body>
+</html>

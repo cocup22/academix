@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>محاكاة GPS / GNSS (3D) — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<style>
+.sim-wrap{max-width:1100px}
+#sceneWrap{position:relative;height:380px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:#bcd9ea;margin:14px 0 6px}
+html[data-theme="dark"] #sceneWrap{background:#101010}
+#gl{width:100%;height:100%;display:block;touch-action:none}
+.scene-hint{font-size:.88rem;color:var(--muted);margin:4px 0 0}
+.scene-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#glError{display:none;margin-top:10px}
+.sim-nav{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px}
+.sim-nav button{padding:9px 14px;border-radius:20px;border:1.5px solid var(--accent);background:var(--card);color:var(--text);font-family:inherit;font-weight:700;cursor:pointer}
+.sim-nav button.active{background:var(--accent);color:#141414}
+.sim-nav button:disabled{opacity:.45;cursor:not-allowed}
+.sim-nav button.ex-on{background:var(--green);border-color:var(--green);color:#fff}
+.sim-step{display:none;margin-top:14px}
+.sim-step.active{display:block}
+.step-badge{display:inline-block;padding:2px 12px;border-radius:20px;font-size:.85rem;font-weight:700;background:var(--ok-bg);color:var(--ok-text);margin-inline-start:8px}
+.msg{margin-top:10px;font-weight:700}
+.msg.ok{color:var(--ok-text)}
+.msg.err{color:var(--bad-text)}
+.msg.info{color:var(--muted);font-weight:600}
+.score-bar{display:none;margin-top:12px;padding:10px 14px;border:1.5px dashed var(--accent);border-radius:10px;font-weight:800}
+.score-bar.show{display:block}
+.screw-row{display:grid;grid-template-columns:110px 1fr 52px;gap:10px;align-items:center;margin:10px 0}
+.screw-row input[type=range]{width:100%;accent-color:var(--accent)}
+.kv{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin:10px 0;line-height:2}
+.kv b{font-size:1.15rem}
+.ans-row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:10px}
+.ans-row .field{flex:1;min-width:120px;margin-bottom:0}
+.formula{background:var(--notice-bg);border:1px solid var(--notice-border);border-radius:10px;padding:10px 14px;margin-top:10px}
+.sub-step{border-inline-start:3px solid var(--accent);padding-inline-start:12px;margin:14px 0}
+.mcq-picked-ok{background:var(--green)!important;border-color:var(--green)!important;color:#fff!important}
+.mcq-picked-bad{opacity:.45}
+@media (max-width:640px){
+  #sceneWrap{height:320px}
+  .screw-row{grid-template-columns:86px 1fr 46px}
+}
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a><a href="account.html">كورساتي</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section sim-wrap">
+  <p class="muted"><a href="index.html">← الرئيسية</a></p>
+  <h1 style="margin:4px 0">🛰️ محاكاة GPS / GNSS <span class="badge badge-free">مجاني — من غير تسجيل دخول</span></h1>
+  <p class="muted">جهاز استقبال GPS في مشهد ثلاثي الأبعاد (3D) وأقمار صناعية بتدور حواليه في السما: افهم إزاي الأقمار بتحدد موقعك، وإيه اللي بيخلي الرصد دقيق أو ضعيف، والفرق بين RTK والرصد الساكن والرصد المنفرد.</p>
+
+  <div id="sceneWrap"><canvas id="gl"></canvas></div>
+  <p class="scene-hint">🖱️ اسحب بالماوس أو بإصبعك عشان تدوّر حوالين المشهد — واعمل زووم بعجلة الفأرة أو بإصبعين.</p>
+  <div class="scene-tools">
+    <button class="btn btn-outline btn-sm" id="btnResetCam" type="button">🔄 رجّع الكاميرا</button>
+    <button class="btn btn-outline btn-sm" id="btnTopView" type="button">⬇️ منظر علوي</button>
+  </div>
+  <div id="glError" class="notice danger"><b>مشكلة في تحميل المشهد ثلاثي الأبعاد.</b><br>المحاكاة محتاجة إنترنت عشان تحمّل مكتبة Three.js من CDN — اتأكد من النت وحدّث الصفحة.</div>
+
+  <div class="score-bar" id="scoreBar">🏋️ وضع التمرين — النقاط: <span id="scoreText">0 من 3</span> • المحاولات الخاطئة: <span id="attemptText">0</span></div>
+
+  <div class="sim-nav" id="stepNav">
+    <button type="button" data-step="1" class="active">1️⃣ فكرة الأقمار والمدارات</button>
+    <button type="button" data-step="2" disabled>2️⃣ شروط الرصد الجيد</button>
+    <button type="button" data-step="3" disabled>3️⃣ RTK ولا Static ولا منفرد؟</button>
+    <button type="button" id="btnExercise">🏋️ وضع التمرين</button>
+  </div>
+
+  <!-- الخطوة 1 -->
+  <section class="sim-step active" id="step-1">
+    <div class="card">
+      <h3 style="margin-top:0">الخطوة 1: فكرة الأقمار والمدارات <span class="step-badge" id="step1Done" hidden>تم ✓</span></h3>
+      <p class="muted">جهاز الاستقبال اللي في المشهد بيستقبل إشارات من أقمار صناعية بتدور حوالين الأرض على ارتفاع حوالي <b>20,200 كم</b>، وكل قمر بيلف لفة كاملة في حوالي <b>12 ساعة</b>. كوكبة الـ GPS فيها 24 قمر أو أكتر عشان يبقى فيه أقمار ظاهرة من أي مكان على الأرض في أي وقت. دوّر في المشهد وشوف الأقمار على مداراتها.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-outline btn-sm" id="btnOrbitToggle" type="button">⏸️ وقّف حركة الأقمار</button>
+      </div>
+      <div class="formula">📌 <b>عشان تحدد موقعك في 3 أبعاد (خط طول + خط عرض + ارتفاع) لازم تشوف 4 أقمار على الأقل في نفس الوقت</b> — 3 أقمار للموقع الأفقي، والرابع لتصحيح ساعة الجهاز والارتفاع.</div>
+      <div class="ans-row">
+        <div class="field"><label>كام قمر على الأقل لازم يتشاف في نفس الوقت؟</label><input type="number" id="q1Input" min="1" max="24" step="1" placeholder="؟"></div>
+      </div>
+      <div style="margin-top:12px"><button class="btn btn-primary" id="btnCheckQ1" type="button">✅ تحقق</button></div>
+      <p class="msg" id="q1Msg"></p>
+    </div>
+  </section>
+
+  <!-- الخطوة 2 -->
+  <section class="sim-step" id="step-2">
+    <div class="card">
+      <h3 style="margin-top:0">الخطوة 2: شروط الرصد الجيد — عدد الأقمار وتوزيعها <span class="step-badge" id="step2Done" hidden>تم ✓</span></h3>
+      <p class="muted">دقة الموقع مش بعدد الأقمار بس — <b>توزيعهم في السما أهم</b>. الأقمار المتجمعة في حتة واحدة بتدي دقة وحشة حتى لو عددهم كتير، والأقمار المنتشرة في كل الاتجاهات بتدي دقة ممتازة. ده اللي بيقيسه رقم الـ <b>PDOP</b>: كل ما كان أصغر كان الرصد أدق. جرّب بنفسك ووصّل الـ PDOP لتحت 3.</p>
+      <div class="screw-row"><label>عدد الأقمار الظاهرة</label><input type="range" id="satCount" min="4" max="12" step="1" value="8"><span id="satCountVal">8</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+        <button class="btn btn-primary btn-sm" id="geomSpread" type="button">🌐 الأقمار منتشرة في السما</button>
+        <button class="btn btn-outline btn-sm" id="geomCluster" type="button">🎯 الأقمار متجمعة في حتة واحدة</button>
+      </div>
+      <div style="text-align:center">
+        <canvas id="skyCanvas" width="220" height="220" style="border:1px solid var(--border);border-radius:50%;background:var(--card)"></canvas>
+        <p class="muted" style="margin:4px 0 0">خريطة السما (Skyplot) — النقط الخضرا أماكن الأقمار، والدايرة اللي برّه هي الأفق</p>
+      </div>
+      <div class="kv" id="pdopBox">عدد الأقمار: <b id="pdopN">8</b> • التوزيع: <b id="pdopGeom">منتشرة</b><br>PDOP: <b id="pdopVal">—</b> • خطأ الرصد (σ): <b id="sigmaVal">1.0 سم</b><br>الخطأ التقديري في الموقع = PDOP × σ = <b id="errVal">—</b><br>التقييم: <b id="pdopVerdict">—</b></div>
+      <p class="msg" id="step2Msg"></p>
+    </div>
+  </section>
+
+  <!-- الخطوة 3 -->
+  <section class="sim-step" id="step-3">
+    <div class="card">
+      <h3 style="margin-top:0">الخطوة 3: RTK ولا Static ولا رصد منفرد؟ <span class="step-badge" id="step3Done" hidden>تم ✓</span></h3>
+      <p class="muted">كل طريقة رصد ليها دقتها وزمنها واستخدامها. قارن بينهم وبعدين جاوب على التلات أسئلة:</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>الطريقة</th><th>الدقة التقريبية</th><th>الزمن</th><th>الاستخدام</th></tr></thead>
+        <tbody>
+          <tr><td><b>رصد منفرد</b></td><td>أمتار (2–5 م)</td><td>لحظي</td><td>ملاحة واستكشاف وموقع تقريبي</td></tr>
+          <tr><td><b>RTK</b></td><td>سنتيمتر (1–3 سم)</td><td>لحظي</td><td>توقيع ورفع في الموقع</td></tr>
+          <tr><td><b>Static (ساكن)</b></td><td>مليمتر</td><td>ساعات + حساب بعدين</td><td>شبكات تحكم ونقط مرجعية</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="sub-step">
+        <h4 style="margin:0 0 4px">سؤال 1: عايز توقّع نقطة في الموقع بدقة سنتيمتر ولحظي — أنهي طريقة؟</h4>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-outline mcq" data-q="1" data-a="single" type="button">رصد منفرد</button>
+          <button class="btn btn-outline mcq" data-q="1" data-a="rtk" type="button">RTK</button>
+          <button class="btn btn-outline mcq" data-q="1" data-a="static" type="button">Static (ساكن)</button>
+        </div>
+        <p class="msg" id="msgQ1"></p>
+      </div>
+
+      <div class="sub-step">
+        <h4 style="margin:0 0 4px">سؤال 2: عايز تعمل شبكة تحكم بدقة مليمتر — أنهي طريقة؟</h4>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-outline mcq" data-q="2" data-a="rtk" type="button">RTK</button>
+          <button class="btn btn-outline mcq" data-q="2" data-a="static" type="button">Static (ساكن)</button>
+          <button class="btn btn-outline mcq" data-q="2" data-a="single" type="button">رصد منفرد</button>
+        </div>
+        <p class="msg" id="msgQ2"></p>
+      </div>
+
+      <div class="sub-step">
+        <h4 style="margin:0 0 4px">سؤال 3: عايز موقع تقريبي بسرعة من غير محطة أساس — أنهي طريقة؟</h4>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-outline mcq" data-q="3" data-a="rtk" type="button">RTK</button>
+          <button class="btn btn-outline mcq" data-q="3" data-a="single" type="button">رصد منفرد</button>
+          <button class="btn btn-outline mcq" data-q="3" data-a="static" type="button">Static (ساكن)</button>
+        </div>
+        <p class="msg" id="msgQ3"></p>
+      </div>
+      <p class="msg" id="step3Msg"></p>
+    </div>
+  </section>
+
+  <div class="card" style="margin-top:22px">
+    <h3 style="margin-top:0">💡 فكرة سريعة عن الـ GPS</h3>
+    <p class="muted">الجهاز بيحسب موقعه من زمن وصول إشارة كل قمر: المسافة = سرعة الضوء × زمن الوصول. بأربع مسافات لأربع أقمار بيتحدد الموقع في 3 أبعاد. والـ PDOP بيقيس جودة هندسة الأقمار: أقمار منتشرة في السما = PDOP صغير = دقة أعلى، وأقمار متجمعة = PDOP كبير = دقة أقل — حتى لو العدد كبير.</p>
+  </div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const fmt2 = n => (Math.round(n * 100) / 100).toFixed(2);
+const rand = (a, b) => a + Math.random() * (b - a);
+const D2R = Math.PI / 180;
+
+/* ================= الحالة ================= */
+const S = {
+  step: 1, done: {}, exercise: false,
+  score: { correct: 0, attempts: 0, max: 3 },
+  satN: 8, geom: 'spread', sigma: 1.0, // خطأ الرصد بالسنتيمتر
+  sats: [], orbitOn: true, q: { 1: false, 2: false, 3: false },
+  touched2: false // الطالب لعب في أدوات الخطوة 2 بنفسه
+};
+const Q_CORRECT = { 1: 'rtk', 2: 'static', 3: 'single' };
+const Q_WHY = {
+  1: 'RTK بيصحح الخطأ لحظي من محطة أساس قريبة — دقة سنتيمتر وانت واقف في الموقع.',
+  2: 'الرصد الساكن بيقعد على النقطة ساعات وبعدين بيتحسب — دقة مليمتر لشبكات التحكم.',
+  3: 'الرصد المنفرد من غير محطة أساس بيدي موقع تقريبي بدقة أمتار — كفاية للملاحة والاستكشاف.'
+};
+
+/* ---------- PDOP والخطأ التقديري ---------- */
+function pdopValue(n, geom) {
+  const g = geom === 'spread' ? 1.0 : 2.2;
+  return g * 5.0 / Math.sqrt(n);
+}
+function verdict(p) {
+  if (p < 3) return { t: 'جيد ✓ — رصد ممتاز', c: 'var(--ok-text)' };
+  if (p < 6) return { t: 'مقبول — ينفع بس مش مثالي', c: 'var(--warn-text)' };
+  return { t: 'ضعيف ✗ — الدقة وحشة، غيّر الشروط', c: 'var(--bad-text)' };
+}
+
+/* ================= المشهد 3D ================= */
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbcd9ea);
+scene.fog = new THREE.Fog(0xbcd9ea, 22, 46);
+
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 120);
+const CAM_HOME = new THREE.Vector3(4.5, 3.4, 7.0);
+const TGT_HOME = new THREE.Vector3(0, 2.4, 0);
+camera.position.copy(CAM_HOME);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(TGT_HOME);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 1.5;
+controls.maxDistance = 26;
+controls.maxPolarAngle = 1.53;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a8a, 0.95));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(6, 10, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+scene.add(sun);
+
+// الأرض + شبكة
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(20, 48),
+  new THREE.MeshStandardMaterial({ color: 0x9db98a, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(24, 24, 0x6b7f66, 0x7d8f78);
+grid.position.y = 0.01;
+scene.add(grid);
+
+/* ----- جهاز الاستقبال: حامل + عمود + هوائي ----- */
+const receiver = new THREE.Group();
+scene.add(receiver);
+{
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x8a6d3b, roughness: 0.8 });
+  const head = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15, 0.15, 0.05, 24),
+    new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.4, roughness: 0.5 })
+  );
+  head.position.y = 1.15; head.castShadow = true; receiver.add(head);
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3 + Math.PI / 6;
+    const top = new THREE.Vector3(Math.cos(a) * 0.09, 1.13, Math.sin(a) * 0.09);
+    const foot = new THREE.Vector3(Math.cos(a) * 0.5, 0.02, Math.sin(a) * 0.5);
+    const len = top.distanceTo(foot);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, len, 10), legMat);
+    leg.position.copy(top).add(foot).multiplyScalar(0.5);
+    leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), foot.clone().sub(top).normalize());
+    leg.castShadow = true;
+    receiver.add(leg);
+  }
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 12),
+    new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.5, roughness: 0.4 }));
+  pole.position.y = 1.45; pole.castShadow = true; receiver.add(pole);
+  // الهوائي (قبة بيضاء)
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 }));
+  dome.position.y = 1.72; dome.castShadow = true; receiver.add(dome);
+  const antBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 20),
+    new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.5 }));
+  antBase.position.y = 1.72; receiver.add(antBase);
+}
+const blinkLight = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8),
+  new THREE.MeshStandardMaterial({ color: 0xc0392b, emissive: 0xc0392b, emissiveIntensity: 1 }));
+blinkLight.position.set(0, 1.86, 0);
+scene.add(blinkLight);
+
+// لافتة جهاز الاستقبال
+function makeLabel(text) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 80;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(20,20,20,0.85)';
+  if (x.roundRect) { x.beginPath(); x.roundRect(6, 8, 244, 64, 14); x.fill(); }
+  else { x.fillRect(6, 8, 244, 64); }
+  x.fillStyle = '#f7c600'; x.font = 'bold 30px Cairo, sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, 128, 42);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
+  sp.scale.set(1.1, 0.34, 1);
+  return sp;
+}
+const recvLabel = makeLabel('جهاز الاستقبال');
+recvLabel.position.set(0, 2.25, 0);
+scene.add(recvLabel);
+
+/* ----- مدارات (دوائر مائلة للزينة) ----- */
+const orbitRings = [];
+[[0.5, 0.3, 0], [1.1, 0, 0.4], [0.2, 0, 1.2]].forEach(r => {
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(9, 0.015, 6, 128),
+    new THREE.MeshBasicMaterial({ color: 0x5a7a8a, transparent: true, opacity: 0.45 })
+  );
+  ring.rotation.set(r[0], r[1], r[2]);
+  scene.add(ring); orbitRings.push(ring);
+});
+
+/* ----- الأقمار ----- */
+const satParent = new THREE.Group();
+scene.add(satParent);
+function makeSatellite(idx) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf7c600, metalness: 0.3, roughness: 0.5 });
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0x2c5aa0, metalness: 0.4, roughness: 0.4 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.16), bodyMat);
+  body.castShadow = true; g.add(body);
+  [-0.32, 0.32].forEach(x => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.2), panelMat);
+    p.position.x = x; p.castShadow = true; g.add(p);
+  });
+  const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.02, 0.08, 10),
+    new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.5, roughness: 0.4 }));
+  dish.position.y = -0.12; g.add(dish);
+  const lab = makeLabel('قمر ' + idx);
+  lab.scale.set(0.7, 0.22, 1); lab.position.y = 0.35; g.add(lab);
+  return g;
+}
+function skyPos(azDeg, elDeg, R) {
+  const az = azDeg * D2R, el = elDeg * D2R;
+  return {
+    x: R * Math.cos(el) * Math.sin(az),
+    y: R * Math.sin(el),
+    z: -R * Math.cos(el) * Math.cos(az)
+  };
+}
+function placeSats() {
+  S.sats.forEach(s => satParent.remove(s.mesh));
+  S.sats = [];
+  for (let i = 0; i < S.satN; i++) {
+    let az, el;
+    if (S.geom === 'spread') {
+      az = i * (360 / S.satN) + rand(-15, 15);
+      el = rand(20, 70);
+    } else {
+      az = 45 + rand(-25, 25);
+      el = rand(25, 65);
+    }
+    const mesh = makeSatellite(i + 1);
+    const p = skyPos(az, el, 9);
+    mesh.position.set(p.x, p.y, p.z);
+    satParent.add(mesh);
+    S.sats.push({ az, el, mesh, drift: rand(0.004, 0.012) });
+  }
+  drawSkyplot();
+}
+
+/* ----- خريطة السما (Skyplot) ----- */
+function drawSkyplot() {
+  const c = $('skyCanvas'), ctx = c.getContext('2d');
+  const W = c.width, cx = W / 2, cy = W / 2, R = 100;
+  ctx.clearRect(0, 0, W, W);
+  ctx.fillStyle = '#eef3ee'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#888888'; ctx.lineWidth = 1;
+  [1 / 3, 2 / 3, 1].forEach(f => {
+    ctx.beginPath(); ctx.arc(cx, cy, R * f, 0, Math.PI * 2); ctx.stroke();
+  });
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+  ctx.fillStyle = '#141414'; ctx.font = 'bold 13px Cairo, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('شمال', cx, cy - R + 14);
+  ctx.fillText('شرق', cx + R - 12, cy - 6);
+  ctx.fillText('جنوب', cx, cy + R - 4);
+  ctx.fillText('غرب', cx - R + 12, cy - 6);
+  S.sats.forEach((s, i) => {
+    const r = (90 - s.el) / 90 * R;
+    const x = cx + r * Math.sin(s.az * D2R);
+    const y = cy - r * Math.cos(s.az * D2R);
+    ctx.fillStyle = '#1e8e4d';
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 10px Cairo, sans-serif';
+    ctx.fillText(String(i + 1), x, y + 3.5);
+  });
+}
+
+function resize() {
+  const w = $('sceneWrap').clientWidth, h = $('sceneWrap').clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+let clock = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  clock += 0.016;
+  if (S.orbitOn) {
+    S.sats.forEach(s => {
+      s.az += s.drift;
+      const p = skyPos(s.az, s.el, 9);
+      s.mesh.position.set(p.x, p.y, p.z);
+    });
+  }
+  blinkLight.visible = (Math.floor(clock * 2) % 2 === 0);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+window.__sim3dReady = true;
+
+/* ================= خطوات المحاكاة ================= */
+function showStep(n) {
+  S.step = n;
+  document.querySelectorAll('.sim-step').forEach(p => p.classList.remove('active'));
+  $('step-' + n).classList.add('active');
+  document.querySelectorAll('#stepNav button[data-step]').forEach(b => {
+    b.classList.toggle('active', +b.dataset.step === n);
+  });
+}
+document.querySelectorAll('#stepNav button[data-step]').forEach(b => {
+  b.onclick = () => { if (!b.disabled) showStep(+b.dataset.step); };
+});
+function completeStep(n) {
+  if (S.done[n]) return;
+  S.done[n] = true;
+  const badge = $('step' + n + 'Done');
+  if (badge) badge.hidden = false;
+  const next = document.querySelector('#stepNav button[data-step="' + (n + 1) + '"]');
+  if (next) next.disabled = false;
+  if (S.exercise) { S.score.correct++; updateScore(); }
+}
+function updateScore() {
+  $('scoreText').textContent = S.score.correct + ' من ' + S.score.max;
+  $('attemptText').textContent = S.score.attempts;
+}
+
+/* ----- الخطوة 1 ----- */
+$('btnOrbitToggle').onclick = () => {
+  S.orbitOn = !S.orbitOn;
+  $('btnOrbitToggle').textContent = S.orbitOn ? '⏸️ وقّف حركة الأقمار' : '▶️ شغّل حركة الأقمار';
+};
+$('btnCheckQ1').onclick = () => {
+  const v = parseInt($('q1Input').value, 10);
+  const msg = $('q1Msg');
+  if (isNaN(v)) { msg.textContent = 'اكتب رقم الأول.'; msg.className = 'msg err'; return; }
+  if (v === 4) {
+    msg.textContent = 'صح ✓ — 4 أقمار على الأقل: 3 للموقع الأفقي والرابع للارتفاع وتصحيح الساعة.';
+    msg.className = 'msg ok';
+    completeStep(1);
+  } else {
+    S.score.attempts++; updateScore();
+    msg.textContent = v < 4 ? 'أقل من كده مش كفاية — بـ' + v + ' أقمار بس مش هتقدر تحدد الارتفاع وتصحح الساعة.' : 'أكتر من اللازم — الحد الأدنى 4 أقمار بس.';
+    msg.className = 'msg err';
+  }
+};
+
+/* ----- الخطوة 2 ----- */
+function updateReadout() {
+  const p = pdopValue(S.satN, S.geom);
+  const err = p * S.sigma;
+  $('pdopN').textContent = S.satN;
+  $('pdopGeom').textContent = S.geom === 'spread' ? 'منتشرة' : 'متجمعة';
+  $('pdopVal').textContent = fmt2(p);
+  $('sigmaVal').textContent = fmt2(S.sigma) + ' سم';
+  $('errVal').textContent = fmt2(err) + ' سم';
+  const v = verdict(p);
+  const el = $('pdopVerdict');
+  el.textContent = v.t;
+  el.style.color = v.c;
+  if (p < 3) {
+    if (S.touched2 && !S.done[2]) {
+      $('step2Msg').textContent = 'تمام! PDOP = ' + fmt2(p) + ' (أقل من 3) — الرصد ممتاز ✓. الخطأ التقديري ' + fmt2(err) + ' سم بس.';
+      $('step2Msg').className = 'msg ok';
+      completeStep(2);
+    } else if (!S.touched2) {
+      $('step2Msg').textContent = 'جرّب تغيّر عدد الأقمار والتوزيع وشوف الـ PDOP بيتغير إزاي — الهدف توصّله لتحت 3.';
+      $('step2Msg').className = 'msg info';
+    }
+  } else {
+    $('step2Msg').textContent = 'لسه الـ PDOP فوق 3 — جرّب تزوّد عدد الأقمار أو تخلي توزيعهم منتشر في السما.';
+    $('step2Msg').className = 'msg info';
+  }
+}
+$('satCount').addEventListener('input', e => {
+  S.touched2 = true;
+  S.satN = parseInt(e.target.value, 10);
+  $('satCountVal').textContent = S.satN;
+  placeSats();
+  updateReadout();
+});
+function setGeom(g) {
+  S.touched2 = true;
+  S.geom = g;
+  $('geomSpread').className = 'btn btn-sm ' + (g === 'spread' ? 'btn-primary' : 'btn-outline');
+  $('geomCluster').className = 'btn btn-sm ' + (g === 'cluster' ? 'btn-primary' : 'btn-outline');
+  placeSats();
+  updateReadout();
+}
+$('geomSpread').onclick = () => setGeom('spread');
+$('geomCluster').onclick = () => setGeom('cluster');
+
+/* ----- الخطوة 3: أسئلة RTK / Static / منفرد ----- */
+document.querySelectorAll('.mcq').forEach(btn => {
+  btn.onclick = () => {
+    const q = btn.dataset.q, a = btn.dataset.a;
+    if (S.q[q]) return;
+    const msg = $('msgQ' + q);
+    if (a === Q_CORRECT[q]) {
+      S.q[q] = true;
+      btn.classList.add('mcq-picked-ok');
+      msg.textContent = 'صح ✓ — ' + Q_WHY[q];
+      msg.className = 'msg ok';
+      if (S.q[1] && S.q[2] && S.q[3]) {
+        $('step3Msg').textContent = 'ممتاز! جاوبت على التلات أسئلة صح ✓ — بقيت عارف إمتى تستخدم كل طريقة.';
+        $('step3Msg').className = 'msg ok';
+        completeStep(3);
+        if (S.exercise) {
+          $('step3Msg').textContent += ' 🏁 خلصت التمرين! نتيجتك: ' + S.score.correct + ' من ' + S.score.max + ' صح، و' + S.score.attempts + ' محاولة غلط.';
+        }
+      }
+    } else {
+      S.score.attempts++; updateScore();
+      btn.classList.add('mcq-picked-bad');
+      btn.disabled = true;
+      msg.textContent = 'غلط — دي مش الطريقة المناسبة للموقف ده. فكّر في الدقة والزمن المطلوبين وجرّب تاني.';
+      msg.className = 'msg err';
+    }
+  };
+});
+
+/* ----- وضع التمرين ----- */
+function resetExercise() {
+  S.done = {};
+  S.score = { correct: 0, attempts: 0, max: 3 };
+  updateScore();
+  S.sigma = Math.round(rand(0.5, 2.0) * 10) / 10;
+  S.touched2 = false;
+  S.satN = 8; S.geom = 'spread';
+  $('satCount').value = 8; $('satCountVal').textContent = '8';
+  setGeom('spread');
+  S.q = { 1: false, 2: false, 3: false };
+  document.querySelectorAll('.mcq').forEach(b => {
+    b.disabled = false;
+    b.classList.remove('mcq-picked-ok', 'mcq-picked-bad');
+  });
+  ['1', '2', '3'].forEach(n => { $('step' + n + 'Done').hidden = true; });
+  document.querySelectorAll('#stepNav button[data-step]').forEach(b => { b.disabled = +b.dataset.step !== 1; });
+  $('q1Msg').textContent = ''; $('q1Input').value = '';
+  $('step2Msg').textContent = ''; $('step3Msg').textContent = '';
+  ['1', '2', '3'].forEach(n => { $('msgQ' + n).textContent = ''; });
+  placeSats();
+  updateReadout();
+  showStep(1);
+}
+$('btnExercise').onclick = () => {
+  S.exercise = !S.exercise;
+  $('btnExercise').classList.toggle('ex-on', S.exercise);
+  $('btnExercise').textContent = S.exercise ? '⏹️ إيقاف وضع التمرين' : '🏋️ وضع التمرين';
+  $('scoreBar').classList.toggle('show', S.exercise);
+  if (S.exercise) { resetExercise(); }
+};
+
+/* ----- الكاميرا ----- */
+$('btnResetCam').onclick = () => { camera.position.copy(CAM_HOME); controls.target.copy(TGT_HOME); };
+$('btnTopView').onclick = () => { camera.position.set(0.3, 12, 0.3); controls.target.set(0, 1.5, 0); };
+
+// بداية
+placeSats();
+updateReadout();
+</script>
+<script>
+setTimeout(function(){ if(!window.__sim3dReady){ var e=document.getElementById('glError'); if(e) e.style.display='block'; } }, 8000);
+</script>
+</body>
+</html>
