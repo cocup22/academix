@@ -68,7 +68,7 @@
           <div class="field"><label>رابط فيديو يوتيوب (بديل — لو مفيش ملف مرفوع)</label><input type="url" id="lfVideo" dir="ltr" style="text-align:left" placeholder="https://www.youtube.com/watch?v=..."></div>
           <div class="field"><label>رفع فيديو للدرس من جهازك (بدل يوتيوب)</label>
             <input type="file" id="lfVideoFile" accept="video/mp4,video/webm,video/quicktime,video/x-matroska,.mp4,.webm,.mov,.mkv">
-            <p class="muted small">الفيديو بيترفع على سيرفر المنصة وبيتشاف بس للمشتركين في الكورس (أو لأي حد لو الدرس مجاني). الأحسن يكون أقل من 500 ميجا. لو رفعت ملف هنا، هيبقى هو فيديو الدرس بدل رابط يوتيوب.</p>
+            <p class="muted small">الفيديو بيترفع على سيرفر المنصة وبيتشاف بس للمشتركين في الكورس (أو لأي حد لو الدرس مجاني). الأحسن يكون أقل من 50 ميجا — ده حد باقة Supabase المجانية، وأي ملف أكبر هيترفض من السيرفر. لو رفعت ملف هنا، هيبقى هو فيديو الدرس بدل رابط يوتيوب.</p>
             <div id="lfVideoCurrent" class="muted small" style="display:none;margin-top:6px"></div>
             <div id="lfVideoProgress" style="display:none;margin-top:10px">
               <div class="progress-bar"><div id="lfVideoBar" style="width:0%;background:var(--accent)"></div></div>
@@ -254,7 +254,7 @@ async function renderLessons() {
     : '<p class="empty">مفيش دروس في الكورس ده — ضيف أول درس.</p>';
 }
 /* ---------- رفع فيديو مباشر (Supabase Storage — bucket خاص) ---------- */
-const VIDEO_MAX_MB = 500;
+const VIDEO_MAX_MB = 50;
 function sanitizeFileName(name) {
   return String(name || 'video').replace(/[^\w.\-]+/g, '_').slice(0, 80) || 'video';
 }
