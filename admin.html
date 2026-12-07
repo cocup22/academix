@@ -65,7 +65,16 @@
           <input type="hidden" id="lfId">
           <div class="field"><label>عنوان الدرس</label><input type="text" id="lfTitle" required></div>
           <div class="field"><label>الوصف</label><textarea id="lfDesc"></textarea></div>
-          <div class="field"><label>رابط فيديو يوتيوب</label><input type="url" id="lfVideo" dir="ltr" style="text-align:left" placeholder="https://www.youtube.com/watch?v=..."></div>
+          <div class="field"><label>رابط فيديو يوتيوب (بديل — لو مفيش ملف مرفوع)</label><input type="url" id="lfVideo" dir="ltr" style="text-align:left" placeholder="https://www.youtube.com/watch?v=..."></div>
+          <div class="field"><label>رفع فيديو للدرس من جهازك (بدل يوتيوب)</label>
+            <input type="file" id="lfVideoFile" accept="video/mp4,video/webm,video/quicktime,video/x-matroska,.mp4,.webm,.mov,.mkv">
+            <p class="muted small">الفيديو بيترفع على سيرفر المنصة وبيتشاف بس للمشتركين في الكورس (أو لأي حد لو الدرس مجاني). الأحسن يكون أقل من 500 ميجا. لو رفعت ملف هنا، هيبقى هو فيديو الدرس بدل رابط يوتيوب.</p>
+            <div id="lfVideoCurrent" class="muted small" style="display:none;margin-top:6px"></div>
+            <div id="lfVideoProgress" style="display:none;margin-top:10px">
+              <div class="progress-bar"><div id="lfVideoBar" style="width:0%;background:var(--accent)"></div></div>
+              <div class="muted small" id="lfVideoStatus" style="margin-top:4px"></div>
+            </div>
+          </div>
           <div class="field"><label>رفع ملف PDF للدرس</label><input type="file" id="lfPdfFile" accept="application/pdf"></div>
           <div class="field"><label>أو رابط PDF جاهز</label><input type="url" id="lfPdf" dir="ltr" style="text-align:left"></div>
           <div class="field"><label>مدة الدرس بالدقائق (اختياري)</label><input type="number" id="lfDuration" min="0"></div>
@@ -239,51 +248,165 @@ async function renderLessons() {
   const lessons = data || [];
   window._lessons = lessons;
   $('#lessonTable').innerHTML = lessons.length ? '<div class="table-wrap"><table><tr><th>#</th><th>الدرس</th><th>مجاني؟</th><th>إجراءات</th></tr>' +
-    lessons.map((l, i) => '<tr><td>' + (i + 1) + '</td><td><b>' + esc(l.title) + '</b><br><span class="muted small">' + (l.duration_minutes ? l.duration_minutes + ' دقيقة — ' : '') + (l.video_url ? '🎬 فيديو' : 'بدون فيديو') + (l.pdf_url ? ' • 📄 PDF' : '') + '</span></td>' +
+    lessons.map((l, i) => '<tr><td>' + (i + 1) + '</td><td><b>' + esc(l.title) + '</b><br><span class="muted small">' + (l.duration_minutes ? l.duration_minutes + ' دقيقة — ' : '') + (l.video_path ? '🎬 فيديو مرفوع' : l.video_url ? '🎬 يوتيوب' : 'بدون فيديو') + (l.pdf_url ? ' • 📄 PDF' : '') + '</span></td>' +
     '<td>' + (l.is_free ? '✅ مجاني' : '🔒 مدفوع') + '</td>' +
     '<td><button class="btn btn-sm btn-outline" onclick="moveLesson(\'' + l.id + '\',-1)">↑</button> <button class="btn btn-sm btn-outline" onclick="moveLesson(\'' + l.id + '\',1)">↓</button> <button class="btn btn-sm btn-outline" onclick="toggleFree(\'' + l.id + '\',' + l.is_free + ')">' + (l.is_free ? 'اجعله مدفوع' : 'اجعله مجاني') + '</button> <button class="btn btn-sm btn-outline" onclick="editLesson(\'' + l.id + '\')">تعديل</button> <button class="btn btn-sm btn-danger" onclick="deleteLesson(\'' + l.id + '\')">حذف</button></td></tr>').join('') + '</table></div>'
     : '<p class="empty">مفيش دروس في الكورس ده — ضيف أول درس.</p>';
+}
+/* ---------- رفع فيديو مباشر (Supabase Storage — bucket خاص) ---------- */
+const VIDEO_MAX_MB = 500;
+function sanitizeFileName(name) {
+  return String(name || 'video').replace(/[^\w.\-]+/g, '_').slice(0, 80) || 'video';
+}
+function showVideoProgress(pct, text) {
+  $('#lfVideoProgress').style.display = '';
+  $('#lfVideoBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
+  if (text) $('#lfVideoStatus').textContent = text;
+}
+function hideVideoProgress() { $('#lfVideoProgress').style.display = 'none'; $('#lfVideoBar').style.width = '0%'; $('#lfVideoStatus').textContent = ''; }
+
+/* رفع ملف فيديو عبر Storage API مع شريط تقدّم حقيقي (XMLHttpRequest).
+   مكتبة supabase-js نفسها مفيهاش تقدّم للرفع، فبنستخدم الـ API مباشرة.
+   لو الشبكة وقعت، بنرجع لرفع الـ SDK من غير نسبة. */
+async function uploadVideoFile(courseId, lessonId, file) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error('لازم تسجّل دخول الأول');
+  const path = courseId + '/' + lessonId + '/' + Date.now() + '-' + sanitizeFileName(file.name);
+  const url = SUPABASE_URL + '/storage/v1/object/course-videos/' + path.split('/').map(encodeURIComponent).join('/');
+  try {
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url);
+      xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY);
+      xhr.setRequestHeader('Authorization', 'Bearer ' + session.access_token);
+      xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+      xhr.setRequestHeader('x-upsert', 'false');
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) showVideoProgress(Math.round(e.loaded / e.total * 100), 'جاري رفع الفيديو... ' + Math.round(e.loaded / e.total * 100) + '% — متقفش الصفحة');
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else {
+          let msg = 'خطأ ' + xhr.status;
+          try { const j = JSON.parse(xhr.responseText); if (j.message) msg = j.message; } catch (e) {}
+          reject(new Error(msg));
+        }
+      };
+      xhr.onerror = () => reject(new Error('network'));
+      showVideoProgress(1, 'جاري رفع الفيديو... 0% — متقفش الصفحة');
+      xhr.send(file);
+    });
+  } catch (err) {
+    if (err.message !== 'network') throw err;
+    showVideoProgress(50, 'جاري رفع الفيدियो... (من غير نسبة)');
+    const { error } = await sb.storage.from('course-videos').upload(path, file, { contentType: file.type || 'video/mp4', upsert: false });
+    if (error) throw error;
+  }
+  return path;
+}
+function renderVideoCurrent(lesson) {
+  const box = $('#lfVideoCurrent');
+  window._removeVideo = false;
+  if (lesson && lesson.video_path) {
+    const fname = lesson.video_path.split('/').pop();
+    box.style.display = '';
+    box.innerHTML = 'الفيديو المرفوع حالياً: <b dir="ltr">' + esc(fname) + '</b> <button class="btn btn-sm btn-danger" type="button" id="lfRemoveVideoBtn">🗑️ حذف الفيديو المرفوع</button>';
+    $('#lfRemoveVideoBtn').onclick = () => {
+      window._removeVideo = true;
+      box.innerHTML = 'هيتمسح الفيديو المرفوع الحالي لما تدوس "حفظ الدرس". <button class="btn btn-sm btn-outline" type="button" id="lfUndoRemoveVideoBtn">تراجع</button>';
+      $('#lfUndoRemoveVideoBtn').onclick = () => renderVideoCurrent(lesson);
+    };
+  } else {
+    box.style.display = 'none';
+    box.innerHTML = '';
+  }
 }
 function bindLessonForm() {
   $('#lessonForm').onsubmit = async (e) => {
     e.preventDefault();
     const cid = $('#lessonCourseSelect').value;
     if (!cid) { toast('اختار كورس الأول', 'err'); return; }
-    let pdfUrl = $('#lfPdf').value.trim() || null;
-    const file = $('#lfPdfFile').files[0];
-    if (file) {
-      const path = cid + '/' + Date.now() + '-' + file.name.replace(/\s+/g, '_');
-      const { error: upErr } = await sb.storage.from('pdfs').upload(path, file);
-      if (upErr) { toast('مقدرناش نرفع الـ PDF: ' + upErr.message, 'err'); return; }
-      const { data: pub } = sb.storage.from('pdfs').getPublicUrl(path);
-      pdfUrl = pub.publicUrl;
+    const submitBtn = e.target.querySelector('button[type=submit]');
+    submitBtn.disabled = true;
+    try {
+      let pdfUrl = $('#lfPdf').value.trim() || null;
+      const file = $('#lfPdfFile').files[0];
+      if (file) {
+        const path = cid + '/' + Date.now() + '-' + file.name.replace(/\s+/g, '_');
+        const { error: upErr } = await sb.storage.from('pdfs').upload(path, file);
+        if (upErr) { toast('مقدرناش نرفع الـ PDF: ' + upErr.message, 'err'); return; }
+        const { data: pub } = sb.storage.from('pdfs').getPublicUrl(path);
+        pdfUrl = pub.publicUrl;
+      }
+      const videoFile = $('#lfVideoFile').files[0];
+      if (videoFile && videoFile.size > VIDEO_MAX_MB * 1024 * 1024) { toast('الفيديو أكبر من ' + VIDEO_MAX_MB + ' ميجا — قلّل حجمه الأول', 'err'); return; }
+      const removeVideo = window._removeVideo === true;
+      const id = $('#lfId').value;
+      const old = id ? (window._lessons || []).find(l => l.id === id) : null;
+      const oldPath = old && old.video_path ? old.video_path : null;
+
+      // لو فيه فيديو جديد: ارفعه الأول (قبل أي تعديل) عشان لو الرفع فشل، الفيديو القديم يفضل سليم
+      let newPath = null;
+      if (videoFile) {
+        try {
+          newPath = await uploadVideoFile(cid, id || 'new', videoFile);
+        } catch (upErr) {
+          toast('مقدرناش نرفع الفيديو: ' + upErr.message, 'err'); return;
+        } finally { hideVideoProgress(); }
+      }
+
+      const row = {
+        course_id: cid,
+        title: $('#lfTitle').value.trim(),
+        description: $('#lfDesc').value.trim(),
+        video_url: $('#lfVideo').value.trim(),
+        pdf_url: pdfUrl,
+        duration_minutes: $('#lfDuration').value ? Number($('#lfDuration').value) : null,
+        sort_order: Number($('#lfOrder').value || 0),
+        is_free: $('#lfFree').checked
+      };
+      if (newPath) row.video_path = newPath;
+      else if (removeVideo) row.video_path = null;
+
+      let lessonId = id;
+      if (id) {
+        const { error } = await sb.from('lessons').update(row).eq('id', id);
+        if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+      } else {
+        const { data, error } = await sb.from('lessons').insert(row).select('id').single();
+        if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+        lessonId = data.id;
+        // درس جديد: الفيديو اترفع لمسار مؤقت new/ — انقله لمجلد الدرس الصح
+        if (newPath) {
+          const finalPath = cid + '/' + lessonId + '/' + newPath.split('/').pop();
+          const { error: mvErr } = await sb.storage.from('course-videos').move(newPath, finalPath);
+          if (mvErr) { toast('الدرس اتحفظ بس مقدرناش ننقل الفيديو لمكانه: ' + mvErr.message, 'err'); return; }
+          const { error: e2 } = await sb.from('lessons').update({ video_path: finalPath }).eq('id', lessonId);
+          if (e2) { toast('الدرس اتحفظ بس مقدرناش نربط الفيديو: ' + e2.message, 'err'); return; }
+        }
+      }
+      // امسح الفيديو القديم بعد ما الجديد اتثبّت (أو لو اتطلب حذفه) — best effort
+      if (oldPath && (newPath || removeVideo)) {
+        await sb.storage.from('course-videos').remove([oldPath]);
+      }
+      toast(newPath ? 'تم رفع الفيديو وحفظ الدرس ✓' : 'تم حفظ الدرس ✓');
+      e.target.reset(); $('#lfId').value = '';
+      $('#lessonFormTitle').textContent = 'إضافة درس'; $('#lfCancel').style.display = 'none';
+      renderVideoCurrent(null); hideVideoProgress();
+      await renderLessons();
+    } finally {
+      submitBtn.disabled = false;
     }
-    const row = {
-      course_id: cid,
-      title: $('#lfTitle').value.trim(),
-      description: $('#lfDesc').value.trim(),
-      video_url: $('#lfVideo').value.trim(),
-      pdf_url: pdfUrl,
-      duration_minutes: $('#lfDuration').value ? Number($('#lfDuration').value) : null,
-      sort_order: Number($('#lfOrder').value || 0),
-      is_free: $('#lfFree').checked
-    };
-    const id = $('#lfId').value;
-    const { error } = id
-      ? await sb.from('lessons').update(row).eq('id', id)
-      : await sb.from('lessons').insert(row);
-    if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
-    toast('تم حفظ الدرس ✓'); e.target.reset(); $('#lfId').value = '';
-    $('#lessonFormTitle').textContent = 'إضافة درس'; $('#lfCancel').style.display = 'none';
-    await renderLessons();
   };
-  $('#lfCancel').onclick = () => { $('#lessonForm').reset(); $('#lfId').value = ''; $('#lessonFormTitle').textContent = 'إضافة درس'; $('#lfCancel').style.display = 'none'; };
+  $('#lfCancel').onclick = () => { $('#lessonForm').reset(); $('#lfId').value = ''; $('#lessonFormTitle').textContent = 'إضافة درس'; $('#lfCancel').style.display = 'none'; renderVideoCurrent(null); hideVideoProgress(); };
 }
 window.editLesson = (id) => {
   const l = (window._lessons || []).find(x => x.id === id); if (!l) return;
   $('#lfId').value = l.id; $('#lfTitle').value = l.title; $('#lfDesc').value = l.description || '';
   $('#lfVideo').value = l.video_url || ''; $('#lfPdf').value = l.pdf_url || '';
   $('#lfDuration').value = l.duration_minutes || ''; $('#lfOrder').value = l.sort_order; $('#lfFree').checked = l.is_free;
+  $('#lfVideoFile').value = '';
+  renderVideoCurrent(l);
   $('#lessonFormTitle').textContent = 'تعديل درس: ' + l.title; $('#lfCancel').style.display = '';
 };
 window.deleteLesson = async (id) => {

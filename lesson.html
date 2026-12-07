@@ -56,14 +56,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       '<a class="btn btn-primary" href="checkout.html?course=' + course.id + '">اشترك في الكورس</a>' +
       '<a class="btn btn-accent" href="checkout.html?bundle=1">اشترك في الشامل</a></div></div>';
   } else {
-    const embed = ytEmbed(lesson.video_url);
     let html = '';
-    if (embed) {
-      html += '<div class="video-wrap"><iframe src="' + embed + '" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe></div>';
-    } else if (lesson.video_url) {
-      html += '<div class="notice"><a href="' + esc(lesson.video_url) + '" target="_blank" rel="noopener">فتح رابط الفيديو</a></div>';
+    if (lesson.video_path) {
+      // فيديو مرفوع على المنصة: رابط موقّع صالح ساعتين، بيتولّد بعد التحقق من الاشتراك فوق
+      const { data: s, error: sErr } = await sb.storage.from('course-videos').createSignedUrl(lesson.video_path, 7200);
+      if (s && s.signedUrl) {
+        html += '<div class="video-wrap"><video src="' + s.signedUrl + '" controls controlsList="nodownload" preload="metadata" playsinline></video></div>';
+      } else {
+        html += '<div class="notice warn">مقدرناش نشغّل الفيديو دلوقتي — جرّب تاني بعد شوية.' + (sErr ? ' (' + esc(sErr.message) + ')' : '') + '</div>';
+      }
     } else {
-      html += '<div class="notice warn">لسه مفيش فيديو مرفوع للدرس ده.</div>';
+      const embed = ytEmbed(lesson.video_url);
+      if (embed) {
+        html += '<div class="video-wrap"><iframe src="' + embed + '" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe></div>';
+      } else if (lesson.video_url) {
+        html += '<div class="notice"><a href="' + esc(lesson.video_url) + '" target="_blank" rel="noopener">فتح رابط الفيديو</a></div>';
+      } else {
+        html += '<div class="notice warn">لسه مفيش فيديو مرفوع للدرس ده.</div>';
+      }
     }
     if (lesson.pdf_url) {
       html += '<p style="margin-top:14px"><a class="btn btn-outline" href="' + esc(lesson.pdf_url) + '" target="_blank" rel="noopener">📄 نزّل ملف الدرس (PDF)</a></p>';
