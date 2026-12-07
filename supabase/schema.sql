@@ -61,6 +61,7 @@ create table if not exists public.lessons (
   title text not null,
   description text default '',
   video_url text default '',
+  video_path text, -- مسار الفيديو المرفوع في bucket course-videos (خاص، بروابط موقّعة)
   pdf_url text,
   is_free boolean not null default false,
   sort_order int not null default 0,
@@ -253,4 +254,39 @@ create policy "receipts: owner or admin read" on storage.objects
   for select using (
     bucket_id = 'receipts'
     and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin())
+  );
+
+-- course-videos: فيديوهات الدروس المرفوعة (خاصة — قراءة بروابط موقّعة بس)
+insert into storage.buckets (id, name, public)
+values ('course-videos', 'course-videos', false)
+on conflict (id) do nothing;
+
+-- الأدمن بس هو اللي يقدر يرفع / يعدّل / يمسح
+drop policy if exists "course-videos: admin write" on storage.objects;
+create policy "course-videos: admin write" on storage.objects
+  for all using (bucket_id = 'course-videos' and public.is_admin())
+  with check (bucket_id = 'course-videos' and public.is_admin());
+
+-- توليد رابط موقّع مسموح بس للأدمن، أو لمشترك فعّال في كورس الدرس (أو الشامل)، أو لأي حد لو الدرس مجاني
+drop policy if exists "course-videos: enrolled or admin read" on storage.objects;
+create policy "course-videos: enrolled or admin read" on storage.objects
+  for select using (
+    bucket_id = 'course-videos'
+    and (
+      public.is_admin()
+      or exists (
+        select 1 from public.lessons l
+        where l.video_path = storage.objects.name
+          and l.is_free
+      )
+      or exists (
+        select 1
+        from public.lessons l
+        join public.subscriptions s on s.student_id = auth.uid()
+        where l.video_path = storage.objects.name
+          and s.status = 'active'
+          and (s.expires_at is null or s.expires_at > now())
+          and (s.is_bundle or s.course_id = l.course_id)
+      )
+    )
   );
