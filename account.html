@@ -145,9 +145,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('#compMsgStatus').textContent = 'بنبعت...';
     const { error } = await sb.from('complaints').insert({ student_id: user.id, category: $('#compCat').value, message: msg });
     if (error) { $('#compMsgStatus').textContent = 'مقدرناش نبعت الشكوى: ' + error.message; return; }
-    $('#compMsgStatus').textContent = 'اتبعتت ✓';
+    location.hash = 'sent';
     location.reload();
   };
+
+  if (location.hash === '#sent') {
+    const st = $('#compMsgStatus');
+    if (st) st.textContent = 'اتبعتت ✓ — هنرد عليك قريب.';
+    history.replaceState(null, '', location.pathname);
+  }
 });
 </script>
 </body>
