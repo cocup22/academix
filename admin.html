@@ -36,6 +36,7 @@
       <button data-tab="students">الطلاب</button>
       <button data-tab="offline">الحضور الأوفلاين</button>
       <button data-tab="training">التدريب الميداني <span id="trainingCount"></span></button>
+      <button data-tab="complaints">الشكاوى <span id="complaintsCount"></span></button>
     </div>
 
     <!-- الكورسات -->
@@ -150,6 +151,11 @@
       </div>
       <div id="trainingTable"></div>
     </section>
+
+    <!-- الشكاوى -->
+    <section class="tab-pane" id="pane-complaints">
+      <div id="complaintsTable"></div>
+    </section>
   </div>
 </main>
 
@@ -189,7 +195,7 @@ async function loadAll() {
   const { data } = await sb.from('courses').select('*').order('sort_order').order('created_at');
   COURSES = data || [];
   renderCourses(); renderLessonCourseSelect(); renderLessons(); renderPricesTab(); renderPaySettingsTab();
-  renderRequests(); renderSubs(); renderStudents(); renderOffline(); renderTraining();
+  renderRequests(); renderSubs(); renderStudents(); renderOffline(); renderTraining(); renderComplaints();
 }
 
 /* ---------- الكورسات ---------- */
@@ -570,10 +576,35 @@ window.cancelSub = async (id) => {
 async function renderStudents() {
   const { data } = await sb.from('profiles').select('*').order('created_at', { ascending: false });
   const students = data || [];
-  $('#studentTable').innerHTML = students.length ? '<div class="table-wrap"><table><tr><th>الاسم</th><th>الإيميل</th><th>الموبايل</th><th>الدور</th><th>تاريخ التسجيل</th></tr>' +
-    students.map(p => '<tr><td>' + esc(p.full_name || '—') + '</td><td dir="ltr">' + esc(p.email) + '</td><td dir="ltr">' + esc(p.phone || '—') + '</td><td>' + (p.role === 'admin' ? 'أدمن' : 'طالب') + '</td><td>' + fmtDate(p.created_at) + '</td></tr>').join('') + '</table></div>'
+  $('#studentTable').innerHTML = students.length ? '<div class="table-wrap"><table><tr><th>الاسم</th><th>الفرقة</th><th>الإيميل</th><th>الموبايل</th><th>الدور</th><th>تاريخ التسجيل</th></tr>' +
+    students.map(p => '<tr><td>' + esc(p.full_name || '—') + '</td><td>' + esc(p.academic_year || '—') + '</td><td dir="ltr">' + esc(p.email) + '</td><td dir="ltr">' + esc(p.phone || '—') + '</td><td>' + (p.role === 'admin' ? 'أدمن' : 'طالب') + '</td><td>' + fmtDate(p.created_at) + '</td></tr>').join('') + '</table></div>'
     : '<p class="empty">مفيش طلاب مسجّلين لسه.</p>';
 }
+
+/* ---------- الشكاوى ---------- */
+const COMP_STATUS_ADMIN = { open: ['badge-pending', 'جديدة'], in_progress: ['badge-bundle', 'قيد المراجعة'], resolved: ['badge-approved', 'تم الحل'] };
+const COMP_CATS = { technical: 'مشكلة تقنية', payment: 'مشكلة في الدفع', content: 'محتوى الدرس', suggestion: 'اقتراح', other: 'أخرى' };
+async function renderComplaints() {
+  const { data } = await sb.from('complaints').select('*, profiles!complaints_student_id_fkey(email,full_name,academic_year)').order('created_at', { ascending: false });
+  const comps = data || [];
+  const openN = comps.filter(c => c.status === 'open').length;
+  $('#complaintsCount').textContent = openN ? '(' + openN + ')' : '';
+  $('#complaintsTable').innerHTML = comps.length ? '<div class="table-wrap"><table><tr><th>الطالب</th><th>النوع</th><th>الرسالة</th><th>الحالة</th><th>التاريخ</th><th>إجراءات</th></tr>' +
+    comps.map(c => {
+      const who = esc((c.profiles?.full_name || '') + ' — ' + (c.profiles?.email || '') + (c.profiles?.academic_year ? ' (' + c.profiles.academic_year + ')' : ''));
+      const st = COMP_STATUS_ADMIN[c.status] || COMP_STATUS_ADMIN.open;
+      const actions = c.status === 'resolved' ? '<span class="muted small">تم الحل ✓</span>'
+        : (c.status === 'open' ? '<button class="btn btn-sm btn-outline" onclick="setComplaintStatus(\'' + c.id + '\',\'in_progress\')">قيد المراجعة</button> ' : '') +
+          '<button class="btn btn-sm btn-green" onclick="setComplaintStatus(\'' + c.id + '\',\'resolved\')">تم الحل</button>';
+      return '<tr><td>' + who + '</td><td>' + esc(COMP_CATS[c.category] || c.category) + '</td><td>' + esc(c.message) + '</td><td><span class="badge ' + st[0] + '">' + st[1] + '</span></td><td>' + fmtDate(c.created_at) + '</td><td>' + actions + '</td></tr>';
+    }).join('') + '</table></div>'
+    : '<p class="empty">مفيش شكاوى لسه.</p>';
+}
+window.setComplaintStatus = async (id, status) => {
+  const { error } = await sb.from('complaints').update({ status }).eq('id', id);
+  if (error) { toast('مقدرناش نحدّث الشكوى: ' + error.message, 'err'); return; }
+  renderComplaints();
+};
 
 /* ---------- الحضور الأوفلاين ---------- */
 async function renderOffline() {

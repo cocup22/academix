@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else if (lesson.video_url) {
         html += '<div class="notice"><a href="' + esc(lesson.video_url) + '" target="_blank" rel="noopener">فتح رابط الفيديو</a></div>';
       } else {
-        html += '<div class="notice warn">لسه مفيش فيديو مرفوع للدرس ده.</div>';
+        html += '<div class="notice warn">⏳ فيديو الدرس ده قريباً.</div>';
       }
     }
     if (lesson.pdf_url) {

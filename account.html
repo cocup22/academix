@@ -38,6 +38,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   const profile = await currentProfile();
   $('#welcomeTitle').textContent = 'أهلاً، ' + (profile.full_name || profile.email);
 
+  // استكمال البيانات: اسم ثلاثي + فرقة (للي سجلوا بجوجل أو قبل ما الحقلين يبقوا إجباري)
+  const nameParts = (profile.full_name || '').trim().split(/\s+/).filter(Boolean).length;
+  const needsProfile = nameParts < 3 || !profile.academic_year;
+  let profileHtml = '';
+  if (needsProfile) {
+    const yearOpts = ['الفرقة الأولى', 'الفرقة الثانية', 'الفرقة الثالثة', 'الفرقة الرابعة', 'مخلص'];
+    const yearSelect = '<option value="" disabled' + (profile.academic_year ? '' : ' selected') + '>اختار الفرقة</option>' +
+      yearOpts.map(y => '<option' + (profile.academic_year === y ? ' selected' : '') + '>' + y + '</option>').join('');
+    profileHtml = '<div class="card" style="margin-bottom:20px"><h3 style="margin-top:0">كمّل بياناتك</h3>' +
+      '<p class="muted small">عشان الشهادات والحضور، لازم اسمك الثلاثي والفرقة الدراسية.</p>' +
+      '<div class="field"><label>الاسم ثلاثي</label><input type="text" id="pfName" value="' + esc(profile.full_name || '') + '" placeholder="مثال: أحمد محمد علي"></div>' +
+      '<div class="field"><label>الفرقة الدراسية</label><select id="pfYear">' + yearSelect + '</select></div>' +
+      '<button class="btn btn-primary" id="pfSave" type="button">حفظ بياناتي</button> <span id="pfMsg" class="muted small"></span></div>';
+  }
+
   const box = $('#accountBox');
   const { data: courses } = await sb.from('courses').select('id,title').order('sort_order');
   const courseTitle = id => (courses || []).find(c => c.id === id)?.title || '—';
@@ -88,7 +103,51 @@ document.addEventListener('DOMContentLoaded', async () => {
     : '<div class="table-wrap"><table><tr><th>الكورس</th><th>الموبايل</th><th>الحالة</th><th>التاريخ</th></tr>' +
       offs.map(o => '<tr><td>' + esc(courseTitle(o.course_id)) + '</td><td dir="ltr">' + esc(o.phone) + '</td><td><span class="badge ' + (STATUS_BADGE[o.status] || '') + '">' + (STATUS_LABEL[o.status] || o.status) + '</span></td><td>' + fmtDate(o.created_at) + '</td></tr>').join('') + '</table></div>';
 
-  box.innerHTML = subsHtml + reqsHtml + offHtml;
+  // الشكاوى
+  const CATEGORIES = { technical: 'مشكلة تقنية', payment: 'مشكلة في الدفع', content: 'محتوى الدرس', suggestion: 'اقتراح', other: 'أخرى' };
+  const COMP_STATUS = { open: ['badge-pending', 'جديدة'], in_progress: ['badge-bundle', 'قيد المراجعة'], resolved: ['badge-approved', 'تم الحل'] };
+  const { data: compData } = await sb.from('complaints').select('*').eq('student_id', user.id).order('created_at', { ascending: false });
+  const myComplaints = compData || [];
+  let compHtml = '<h2 style="margin-top:30px">الشكاوى والاقتراحات</h2>' +
+    '<div class="card"><form id="compForm">' +
+    '<div class="field"><label>نوع الشكوى</label><select id="compCat">' +
+    Object.entries(CATEGORIES).map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join('') +
+    '</select></div>' +
+    '<div class="field"><label>رسالتك</label><textarea id="compMsg" required rows="4" placeholder="اكتب شكواك أو اقتراحك هنا..."></textarea></div>' +
+    '<button class="btn btn-primary" type="submit">ابعت الشكوى</button> <span id="compMsgStatus" class="muted small"></span>' +
+    '</form></div>';
+  compHtml += myComplaints.length
+    ? '<div class="table-wrap"><table><tr><th>النوع</th><th>الرسالة</th><th>الحالة</th><th>التاريخ</th></tr>' +
+      myComplaints.map(c => '<tr><td>' + esc(CATEGORIES[c.category] || c.category) + '</td><td>' + esc(c.message) + '</td><td><span class="badge ' + (COMP_STATUS[c.status] || COMP_STATUS.open)[0] + '">' + (COMP_STATUS[c.status] || COMP_STATUS.open)[1] + '</span></td><td>' + fmtDate(c.created_at) + '</td></tr>').join('') + '</table></div>'
+    : '<p class="empty">مفيش شكاوى مبعوتة لسه.</p>';
+
+  box.innerHTML = profileHtml + subsHtml + reqsHtml + offHtml + compHtml;
+
+  const pfSave = $('#pfSave');
+  if (pfSave) pfSave.onclick = async () => {
+    const name = $('#pfName').value.trim();
+    if (name.split(/\s+/).filter(Boolean).length < 3) { $('#pfMsg').textContent = 'دخل اسمك الثلاثي كامل (3 أجزاء على الأقل).'; return; }
+    const year = $('#pfYear').value;
+    if (!year) { $('#pfMsg').textContent = 'اختار الفرقة الدراسية.'; return; }
+    $('#pfMsg').textContent = 'بنحفظ...';
+    const { error } = await sb.from('profiles').update({ full_name: name, academic_year: year }).eq('id', user.id);
+    if (error) { $('#pfMsg').textContent = 'مقدرناش نحفظ: ' + error.message; return; }
+    await sb.auth.updateUser({ data: { full_name: name, academic_year: year } });
+    $('#pfMsg').textContent = 'اتحفظ ✓';
+    location.reload();
+  };
+
+  const compForm = $('#compForm');
+  if (compForm) compForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $('#compMsg').value.trim();
+    if (!msg) return;
+    $('#compMsgStatus').textContent = 'بنبعت...';
+    const { error } = await sb.from('complaints').insert({ student_id: user.id, category: $('#compCat').value, message: msg });
+    if (error) { $('#compMsgStatus').textContent = 'مقدرناش نبعت الشكوى: ' + error.message; return; }
+    $('#compMsgStatus').textContent = 'اتبعتت ✓';
+    location.reload();
+  };
 });
 </script>
 </body>
