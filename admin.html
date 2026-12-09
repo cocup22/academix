@@ -331,6 +331,7 @@ function bindLessonForm() {
     try {
       let pdfUrl = $('#lfPdf').value.trim() || null;
       const file = $('#lfPdfFile').files[0];
+      if (file && file.size > VIDEO_MAX_MB * 1024 * 1024) { toast('ملف الـ PDF أكبر من ' + VIDEO_MAX_MB + ' ميجا — قلّل حجمه الأول', 'err'); return; }
       if (file) {
         const path = cid + '/' + Date.now() + '-' + sanitizeFileName(file.name);
         const { error: upErr } = await sb.storage.from('pdfs').upload(path, file);
