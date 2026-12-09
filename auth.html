@@ -39,10 +39,18 @@
     </form>
 
     <form id="signupForm" style="display:none">
-      <div class="field"><label>اسمك</label><input type="text" id="suName" required></div>
+      <div class="field"><label>الاسم ثلاثي</label><input type="text" id="suName" required placeholder="مثال: أحمد محمد علي"></div>
       <div class="field"><label>الإيميل</label><input type="email" id="suEmail" required dir="ltr" style="text-align:left"></div>
       <div class="field"><label>كلمة السر (6 حروف على الأقل)</label><input type="password" id="suPass" minlength="6" required></div>
       <div class="field"><label>رقم الموبايل (اختياري)</label><input type="tel" id="suPhone" dir="ltr" style="text-align:left"></div>
+      <div class="field"><label>الفرقة الدراسية</label><select id="suYear" required>
+        <option value="" disabled selected>اختار الفرقة</option>
+        <option>الفرقة الأولى</option>
+        <option>الفرقة الثانية</option>
+        <option>الفرقة الثالثة</option>
+        <option>الفرقة الرابعة</option>
+        <option>مخلص</option>
+      </select></div>
       <button class="btn btn-accent btn-block" type="submit">اعمل الحساب</button>
       <p class="muted small">بإنك تعمل حساب فأنت موافق على <a href="privacy.html">سياسة الخصوصية وشروط الاستخدام</a>.</p>
     </form>
@@ -79,10 +87,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('#signupForm').onsubmit = async (e) => {
     e.preventDefault();
     const email = $('#suEmail').value.trim();
+    const name = $('#suName').value.trim();
+    if (name.split(/\s+/).filter(Boolean).length < 3) { $('#authMsg').textContent = 'دخل اسمك الثلاثي كامل (3 أجزاء على الأقل) — مثال: أحمد محمد علي.'; return; }
+    const year = $('#suYear').value;
+    if (!year) { $('#authMsg').textContent = 'اختار الفرقة الدراسية.'; return; }
     const { data, error } = await sb.auth.signUp({
       email,
       password: $('#suPass').value,
-      options: { data: { full_name: $('#suName').value.trim(), phone: $('#suPhone').value.trim() } }
+      options: { data: { full_name: name, phone: $('#suPhone').value.trim(), academic_year: year } }
     });
     if (error) { $('#authMsg').textContent = 'مقدرناش نعمل الحساب: ' + error.message; return; }
     if (data.user && !data.session) {

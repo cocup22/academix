@@ -122,7 +122,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       '<span class="title">' + esc(l.title) + '</span>' +
       (l.duration_minutes ? '<span class="muted small">' + l.duration_minutes + ' دقيقة</span>' : '') +
       (l.is_free ? '<span class="badge badge-free">مجاني</span>' : '') +
-      (open ? '' : '<span class="badge badge-lock">🔒 مقفول</span>');
+      (open ? '' : '<span class="badge badge-lock">🔒 مقفول</span>') +
+      ((l.video_path || l.video_url) ? '' : '<span class="badge badge-soon">⏳ قريباً</span>');
     return open
       ? '<a href="lesson.html?id=' + l.id + '" style="color:inherit;text-decoration:none"><div class="lesson-row' + (isDone ? ' done' : '') + '">' + inner + '</div></a>'
       : '<div class="lesson-row locked">' + inner + '</div>';
