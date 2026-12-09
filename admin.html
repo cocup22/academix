@@ -332,7 +332,7 @@ function bindLessonForm() {
       let pdfUrl = $('#lfPdf').value.trim() || null;
       const file = $('#lfPdfFile').files[0];
       if (file) {
-        const path = cid + '/' + Date.now() + '-' + file.name.replace(/\s+/g, '_');
+        const path = cid + '/' + Date.now() + '-' + sanitizeFileName(file.name);
         const { error: upErr } = await sb.storage.from('pdfs').upload(path, file);
         if (upErr) { toast('مقدرناش نرفع الـ PDF: ' + upErr.message, 'err'); return; }
         const { data: pub } = sb.storage.from('pdfs').getPublicUrl(path);
