@@ -150,6 +150,7 @@ nav.main a:hover { background: var(--header-hover); text-decoration: none; }
 .badge-rejected, .badge-cancelled { background: var(--bad-bg); color: var(--bad-text); }
 .badge-expired { background: var(--neutral-bg); color: var(--neutral-text); }
 .badge-bundle { background: var(--warn-bg); color: var(--warn-text); }
+.badge-soon { background: var(--warn-bg); color: var(--warn-text); }
 
 /* ---------- Hero / cards ---------- */
 .hero {
