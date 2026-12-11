@@ -115,7 +115,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btn = e.target.querySelector('button[type=submit]');
     btn.disabled = true; btn.textContent = 'بنبعت...';
 
-    const path = user.id + '/' + Date.now() + '-' + file.name.replace(/\s+/g, '_');
+    const path = user.id + '/' + Date.now() + '-' + file.name.replace(/[^\w.\-]+/g, '_');
     const { error: upErr } = await sb.storage.from('receipts').upload(path, file);
     if (upErr) { $('#payMsg').textContent = 'مقدرناش نرفع الصورة: ' + upErr.message; btn.disabled = false; btn.textContent = 'ابعت طلب الدفع'; return; }
 

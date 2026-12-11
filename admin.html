@@ -418,8 +418,12 @@ window.editLesson = (id) => {
 };
 window.deleteLesson = async (id) => {
   if (!confirm('متأكد إنك عايز تحذف الدرس؟')) return;
+  const lesson = (window._lessons || []).find(x => x.id === id);
   const { error } = await sb.from('lessons').delete().eq('id', id);
   if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  if (lesson && lesson.video_path) {
+    await sb.storage.from('course-videos').remove([lesson.video_path]);
+  }
   toast('تم حذف الدرس'); await renderLessons();
 };
 window.toggleFree = async (id, cur) => {
