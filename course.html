@@ -99,12 +99,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const settings = await loadSettings();
   const bundlePrice = Number(settings.bundle_price_egp ?? 0);
+  const hasFree = LESSONS.some(l => l.is_free);
 
   $('#courseBox').innerHTML =
     '<h1 style="margin-bottom:4px">' + esc(course.title) + '</h1>' +
     '<p class="muted">' + esc(course.description || '') + '</p>' +
     '<p><span class="price" style="font-size:1.4rem;font-weight:900;color:var(--price)">' + fmtEGP(price) + '</span> ' +
-    '<span class="badge badge-free">أول درس مجاني</span>' +
+    (hasFree ? '<span class="badge badge-free">أول درس مجاني</span>' : '') +
     (HAS_ACCESS ? ' <span class="badge badge-active">مشترك ✓</span>' : '') + '</p>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
       (HAS_ACCESS
