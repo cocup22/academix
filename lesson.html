@@ -42,7 +42,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const course = lesson.courses;
 
   const { data: lessons } = await sb.from('lessons').select('*').eq('course_id', course.id).order('sort_order').order('created_at');
-  const access = lesson.is_free || await canAccess(course.id);
+  const banned = await isBanned();
+  const access = !banned && (lesson.is_free || await canAccess(course.id));
   const done = await myDoneLessonIds();
   const user = await currentUser();
 
@@ -52,8 +53,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     (lesson.description ? '<p class="muted">' + esc(lesson.description) + '</p>' : '');
 
   if (!access) {
-    $('#playerBox').innerHTML =
-      '<div class="notice danger"><b>🔒 الدرس ده مقفول.</b><br>الدرس ده مدفوع — اشترك في الكورس أو في الشامل عشان يتفتح لك.' +
+    $('#playerBox').innerHTML = banned
+      ? '<div class="notice danger"><b>🚫 حسابك محظور.</b><br>تم حظر حسابك من إدارة المنصة — تواصل معنا على واتساب لو شايف إن ده بالغلط.</div>'
+      : '<div class="notice danger"><b>🔒 الدرس ده مقفول.</b><br>الدرس ده مدفوع — اشترك في الكورس أو في الشامل عشان يتفتح لك.' +
       '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">' +
       '<a class="btn btn-primary" href="checkout.html?course=' + course.id + '">اشترك في الكورس</a>' +
       '<a class="btn btn-accent" href="checkout.html?bundle=1">اشترك في الشامل</a></div></div>';

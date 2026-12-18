@@ -135,6 +135,7 @@
 
     <!-- الطلاب -->
     <section class="tab-pane" id="pane-students">
+      <div class="field"><label>ابحث عن طالب بالإيميل أو الاسم أو الموبايل</label><input type="search" id="studentSearch" placeholder="اكتب إيميل الطالب..." dir="ltr" style="text-align:left"></div>
       <div id="studentTable"></div>
     </section>
 
@@ -576,13 +577,37 @@ window.cancelSub = async (id) => {
 };
 
 /* ---------- الطلاب ---------- */
+let _studentsCache = [];
 async function renderStudents() {
   const { data } = await sb.from('profiles').select('*').order('created_at', { ascending: false });
-  const students = data || [];
-  $('#studentTable').innerHTML = students.length ? '<div class="table-wrap"><table><tr><th>الاسم</th><th>الفرقة</th><th>الإيميل</th><th>الموبايل</th><th>الدور</th><th>تاريخ التسجيل</th></tr>' +
-    students.map(p => '<tr><td>' + esc(p.full_name || '—') + '</td><td>' + esc(p.academic_year || '—') + '</td><td dir="ltr">' + esc(p.email) + '</td><td dir="ltr">' + esc(p.phone || '—') + '</td><td>' + (p.role === 'admin' ? 'أدمن' : 'طالب') + '</td><td>' + fmtDate(p.created_at) + '</td></tr>').join('') + '</table></div>'
-    : '<p class="empty">مفيش طلاب مسجّلين لسه.</p>';
+  _studentsCache = data || [];
+  drawStudents();
+  const inp = $('#studentSearch');
+  if (inp && !inp.dataset.bound) { inp.dataset.bound = '1'; inp.addEventListener('input', drawStudents); }
 }
+function drawStudents() {
+  const q = ($('#studentSearch')?.value || '').trim().toLowerCase();
+  const students = _studentsCache.filter(p => !q ||
+    (p.email || '').toLowerCase().includes(q) ||
+    (p.full_name || '').toLowerCase().includes(q) ||
+    (p.phone || '').includes(q));
+  $('#studentTable').innerHTML = students.length ? '<div class="table-wrap"><table><tr><th>الاسم</th><th>الفرقة</th><th>الإيميل</th><th>الموبايل</th><th>الدور</th><th>الحالة</th><th>تاريخ التسجيل</th><th>إجراء</th></tr>' +
+    students.map(p => '<tr><td>' + esc(p.full_name || '—') + '</td><td>' + esc(p.academic_year || '—') + '</td><td dir="ltr">' + esc(p.email) + '</td><td dir="ltr">' + esc(p.phone || '—') + '</td><td>' + (p.role === 'admin' ? 'أدمن' : 'طالب') + '</td><td>' + (p.is_banned ? '<span class="badge badge-lock">🚫 محظور</span>' : 'نشط') + '</td><td>' + fmtDate(p.created_at) + '</td><td>' +
+      (p.role === 'admin' ? '—' : p.is_banned
+        ? '<button class="btn btn-green btn-sm" onclick="toggleBan(\'' + p.id + '\', false)">رفع الحظر</button>'
+        : '<button class="btn btn-danger btn-sm" onclick="toggleBan(\'' + p.id + '\', true)">حظر</button>') +
+      '</td></tr>').join('') + '</table></div>'
+    : '<p class="empty">مفيش طالب مطابق للبحث ده.</p>';
+}
+window.toggleBan = async (id, ban) => {
+  const p = _studentsCache.find(x => x.id === id);
+  const who = p ? (p.full_name || p.email) : '';
+  if (!confirm(ban ? ('متأكد من حظر ' + who + '؟ مش هيقدر يفتح أي درس.') : ('رفع الحظر عن ' + who + '؟'))) return;
+  const { error } = await sb.from('profiles').update({ is_banned: ban }).eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast(ban ? 'تم حظر الطالب 🚫' : 'تم رفع الحظر ✓');
+  await renderStudents();
+};
 
 /* ---------- الشكاوى ---------- */
 const COMP_STATUS_ADMIN = { open: ['badge-pending', 'جديدة'], in_progress: ['badge-bundle', 'قيد المراجعة'], resolved: ['badge-approved', 'تم الحل'] };
