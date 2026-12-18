@@ -76,7 +76,12 @@ async function myActiveSubs() {
   const now = new Date();
   return (data || []).filter(s => !s.expires_at || new Date(s.expires_at) > now);
 }
+async function isBanned() {
+  const p = await currentProfile();
+  return !!(p && p.is_banned);
+}
 async function canAccess(courseId) {
+  if (await isBanned()) return false;
   const subs = await myActiveSubs();
   return subs.some(s => s.is_bundle || s.course_id === courseId);
 }
