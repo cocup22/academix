@@ -10,6 +10,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>@media print { #pdfViewer { display:none !important; } }</style>
 </head>
 <body>
 <header class="site">
@@ -76,7 +78,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
     if (lesson.pdf_url) {
-      html += '<p style="margin-top:14px"><a class="btn btn-outline" href="' + esc(lesson.pdf_url) + '" target="_blank" rel="noopener">📄 نزّل ملف الدرس (PDF)</a></p>';
+      html += '<h3 style="margin-top:22px">📄 ملف الدرس</h3><div id="pdfViewer" style="position:relative;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fff"><p class="empty" style="padding:18px">جاري تحميل الملف...</p></div><p class="muted small" style="margin-top:6px">الملف للقراءة داخل المنصة فقط.</p>';
     }
     if (user) {
       const isDone = done.has(lesson.id);
@@ -89,6 +91,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       html += '<p><a class="btn btn-outline" href="lesson.html?id=' + next.id + '">الدرس التالي: ' + esc(next.title) + ' ←</a></p>';
     }
     $('#playerBox').innerHTML = html;
+
+    if (lesson.pdf_url) { renderPdf(lesson.pdf_url, user); }
 
     const doneBtn = $('#doneBtn');
     if (doneBtn) {
@@ -119,6 +123,54 @@ document.addEventListener('DOMContentLoaded', async () => {
       : '<div class="' + cls + '">' + inner + '</div>';
   }).join('');
 });
+async function renderPdf(pdfUrl, user) {
+  const box = document.getElementById('pdfViewer');
+  if (!box) return;
+  try {
+    let url = pdfUrl;
+    // ملف مرفوع على المنصة: نحوّل الرابط العام أو المسار لرابط موقّع مؤقت
+    let path = null;
+    const m = String(pdfUrl).match(/\/pdfs\/(.+)$/);
+    if (m) path = decodeURIComponent(m[1].split('?')[0]);
+    else if (!/^https?:\/\//.test(pdfUrl)) path = pdfUrl;
+    if (path) {
+      const { data: s, error } = await sb.storage.from('pdfs').createSignedUrl(path, 7200);
+      if (error || !s || !s.signedUrl) throw new Error(error ? error.message : 'signed url failed');
+      url = s.signedUrl;
+    }
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf = await pdfjsLib.getDocument(url).promise;
+    box.innerHTML = '';
+    box.addEventListener('contextmenu', e => e.preventDefault());
+    const wm = user && user.email ? user.email : 'ACADEMIX';
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, (box.clientWidth || 800) / base.width);
+      const viewport = page.getViewport({ scale: scale });
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'position:relative;line-height:0';
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width; canvas.height = viewport.height;
+      canvas.style.cssText = 'width:100%;height:auto;display:block';
+      wrap.appendChild(canvas);
+      const overlay = document.createElement('div');
+      overlay.style.cssText = 'position:absolute;inset:0;display:flex;flex-wrap:wrap;align-content:space-around;justify-content:space-around;pointer-events:none;overflow:hidden';
+      for (let i = 0; i < 12; i++) {
+        const t = document.createElement('span');
+        t.textContent = wm;
+        t.style.cssText = 'transform:rotate(-30deg);color:rgba(0,0,0,.14);font-size:15px;font-weight:700;margin:26px;white-space:nowrap';
+        overlay.appendChild(t);
+      }
+      wrap.appendChild(overlay);
+      box.appendChild(wrap);
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+    }
+  } catch (e) {
+    box.innerHTML = '<p class="empty" style="padding:18px">مقدرناش نعرض ملف الدرس دلوقتي — جرّب تاني بعد شوية.</p>';
+  }
+}
+
 </script>
 </body>
 </html>
