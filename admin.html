@@ -35,6 +35,7 @@
       <button data-tab="subs">الاشتراكات</button>
       <button data-tab="students">الطلاب</button>
       <button data-tab="lecturers">المحاضرين</button>
+      <button data-tab="sheets">الشيتات</button>
       <button data-tab="offline">الحضور الأوفلاين</button>
       <button data-tab="training">التدريب الميداني <span id="trainingCount"></span></button>
       <button data-tab="complaints">الشكاوى <span id="complaintsCount"></span></button>
@@ -161,6 +162,15 @@
       <div id="lecturerTable" style="margin-top:18px"></div>
     </section>
 
+    <!-- الشيتات: بنك أسئلة PDF -->
+    <section class="tab-pane" id="pane-sheets">
+      <div class="card">
+        <h3 style="margin-top:0">شيتات بنك الأسئلة</h3>
+        <p class="muted">ارفع ملف بنك الأسئلة PDF بالحل لكل شيت وحدد سعره. الملف بيتحفظ في مكان خاص، والطالب اللي يدفع ويتوافق له بس يقدر ينزّله، والنسخة اللي تنزل له عليها علامة مائية بإيميله. الشيت اللي من غير ملف أو سعره صفر هيظهر للطلاب «قريباً» ومش هيتباع.</p>
+        <div id="sheetAdminList"></div>
+      </div>
+    </section>
+
     <!-- الأوفلاين -->
     <section class="tab-pane" id="pane-offline">
       <div class="field"><label>فلتر بالكورس</label><select id="offCourseFilter"><option value="">كل الكورسات</option></select></div>
@@ -220,7 +230,7 @@ async function loadAll() {
   const { data: sheetData } = await sb.from('sheets').select('*').order('sort_order');
   SHEETS = sheetData || [];
   renderCourses(); renderLessonCourseSelect(); renderLessons(); renderPricesTab(); renderPaySettingsTab();
-  renderRequests(); renderSubs(); renderStudents(); renderLecturers(); renderOffline(); renderTraining(); renderComplaints();
+  renderRequests(); renderSubs(); renderStudents(); renderLecturers(); renderSheetAdmin(); renderOffline(); renderTraining(); renderComplaints();
 }
 
 /* ---------- الكورسات ---------- */
@@ -552,7 +562,7 @@ window.approveReq = async (id) => {
   if (req.sheet_key) {
     const { error: e2 } = await sb.from('payment_requests').update({ status: 'approved', reviewed_at: now.toISOString() }).eq('id', id);
     if (e2) { toast('حصلت مشكلة: ' + e2.message, 'err'); return; }
-    toast('تم قبول طلب الشيت ✓ — البيعة اتحسبت، ابعت الملف للطالب');
+    toast('تم قبول طلب الشيت ✓ — البيعة اتحسبت، والطالب يقدر ينزّل الشيت من حسابه');
     await loadAll();
     return;
   }
@@ -823,6 +833,56 @@ window.deleteLecturer = async (id, btn) => {
   if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
   toast('تم حذف حساب المحاضر');
   await renderLecturers();
+};
+
+/* ---------- الشيتات: بنك أسئلة PDF ---------- */
+function renderSheetAdmin() {
+  $('#sheetAdminList').innerHTML = SHEETS.map(sh =>
+    '<div class="card" style="margin-bottom:14px">' +
+    '<div class="field"><label>اسم الشيت</label><input type="text" id="sheetTitle-' + sh.key + '" value="' + esc(sh.title) + '"></div>' +
+    '<div class="field"><label>السعر (ج.م) — صفر يعني مش للبيع</label><input type="number" min="0" step="1" id="sheetPrice-' + sh.key + '" value="' + (Number(sh.price_egp) || '') + '"></div>' +
+    '<div class="field"><label>ملف بنك الأسئلة PDF بالحل</label>' +
+      (sh.file_path
+        ? '<p class="small">الملف الحالي: <b dir="ltr">' + esc(sh.file_path.split('/').pop()) + '</b> ✅</p>'
+        : '<p class="small muted">لسه مفيش ملف مرفوع — الشيت مش هيتباع لحد ما ترفع ملف.</p>') +
+      '<input type="file" id="sheetFile-' + sh.key + '" accept="application/pdf">' +
+      '<p class="muted small">ارفع PDF بس. لو عندك الملف وورد، حوّله PDF الأول. رفع ملف جديد بيستبدل القديم.</p></div>' +
+    '<button class="btn btn-primary" onclick="saveSheet(\'' + sh.key + '\')">حفظ الشيت</button> ' +
+    (sh.file_path ? '<button class="btn btn-danger" onclick="deleteSheetFile(\'' + sh.key + '\', this)">حذف الملف</button>' : '') +
+    '</div>').join('');
+}
+window.saveSheet = async (key) => {
+  const title = $('#sheetTitle-' + key).value.trim();
+  const price = Number($('#sheetPrice-' + key).value || 0);
+  const file = $('#sheetFile-' + key).files[0];
+  if (!title) { toast('اكتب اسم الشيت', 'err'); return; }
+  let filePath = (SHEETS.find(x => x.key === key) || {}).file_path || null;
+  if (file) {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) { toast('الملف لازم يكون PDF', 'err'); return; }
+    if (file.size > 50 * 1024 * 1024) { toast('الملف أكبر من 50 ميجا — قلّل حجمه الأول', 'err'); return; }
+    const path = key + '/' + Date.now() + '-' + sanitizeFileName(file.name);
+    const { error: upErr } = await sb.storage.from('sheet-files').upload(path, file, { contentType: 'application/pdf' });
+    if (upErr) { toast('مقدرناش نرفع الملف: ' + upErr.message, 'err'); return; }
+    if (filePath) await sb.storage.from('sheet-files').remove([filePath]);
+    filePath = path;
+  }
+  const { error } = await sb.from('sheets').update({ title, price_egp: price, file_path: filePath }).eq('key', key);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast('تم حفظ الشيت ✓' + (file ? ' والملف اترفع' : ''));
+  await loadAll();
+};
+window.deleteSheetFile = async (key, btn) => {
+  if (btn && btn.dataset.armed !== '1') {
+    btn.dataset.armed = '1'; btn.textContent = 'متأكد؟ دوس تاني للحذف';
+    setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = ''; btn.textContent = 'حذف الملف'; } }, 4000);
+    return;
+  }
+  const sh = SHEETS.find(x => x.key === key);
+  if (sh && sh.file_path) await sb.storage.from('sheet-files').remove([sh.file_path]);
+  const { error } = await sb.from('sheets').update({ file_path: null }).eq('key', key);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast('تم حذف ملف الشيت — الشيت بقى مش للبيع لحد ما ترفع ملف جديد');
+  await loadAll();
 };
 
 </script>

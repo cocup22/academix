@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="css/style.css">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js" defer></script>
 </head>
@@ -56,7 +57,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const box = $('#accountBox');
   const { data: courses } = await sb.from('courses').select('id,title').order('sort_order');
   const courseTitle = id => (courses || []).find(c => c.id === id)?.title || '—';
-  const { data: sheetRows } = await sb.from('sheets').select('key,title');
+  const { data: sheetRows } = await sb.from('sheets').select('key,title,file_path');
   const sheetTitle = k => (sheetRows || []).find(x => x.key === k)?.title || 'شيت';
   const settings = await loadSettings();
 
@@ -123,7 +124,26 @@ document.addEventListener('DOMContentLoaded', async () => {
       myComplaints.map(c => '<tr><td>' + esc(CATEGORIES[c.category] || c.category) + '</td><td>' + esc(c.message) + '</td><td><span class="badge ' + (COMP_STATUS[c.status] || COMP_STATUS.open)[0] + '">' + (COMP_STATUS[c.status] || COMP_STATUS.open)[1] + '</span></td><td>' + fmtDate(c.created_at) + '</td></tr>').join('') + '</table></div>'
     : '<p class="empty">مفيش شكاوى مبعوتة لسه.</p>';
 
-  box.innerHTML = profileHtml + subsHtml + reqsHtml + offHtml + compHtml;
+  // شيتاتي: بنك أسئلة اشتريته واتوافق لي — تنزيل بعلامة مائية بالإيميل
+  const { data: mySheetReqs } = await sb.from('payment_requests')
+    .select('sheet_key').eq('student_id', user.id).eq('status', 'approved').not('sheet_key', 'is', null);
+  const mySheetKeys = [...new Set((mySheetReqs || []).map(r => r.sheet_key))];
+  let sheetsHtml = '<h2 style="margin-top:30px">شيتاتي</h2>';
+  if (!mySheetKeys.length) {
+    sheetsHtml += '<p class="empty">لسه ما اشتريتش شيتات — <a href="sheets.html">شوف الشيتات المتاحة</a>.</p>';
+  } else {
+    sheetsHtml += '<div class="grid">' + mySheetKeys.map(k => {
+      const sh = (sheetRows || []).find(x => x.key === k);
+      return '<div class="card"><h3>' + esc(sh ? sh.title : 'شيت') + '</h3>' +
+        '<p class="muted small">بنك أسئلة بالحل — النسخة اللي تنزل لك عليها علامة مائية بإيميلك.</p>' +
+        (sh && sh.file_path
+          ? '<div class="actions"><button class="btn btn-primary" onclick="downloadSheet(\'' + k + '\', this)">تنزيل الشيت</button></div>'
+          : '<p class="muted small">الملف لسه بيجهز — كلّم إدارة المنصة.</p>') +
+        '</div>';
+    }).join('') + '</div>';
+  }
+
+  box.innerHTML = profileHtml + subsHtml + sheetsHtml + reqsHtml + offHtml + compHtml;
 
   const pfSave = $('#pfSave');
   if (pfSave) pfSave.onclick = async () => {
@@ -157,6 +177,47 @@ document.addEventListener('DOMContentLoaded', async () => {
     history.replaceState(null, '', location.pathname);
   }
 });
+window.downloadSheet = async (key, btn) => {
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = 'بنجهّز نسختك...';
+  try {
+    const { data: sheet } = await sb.from('sheets').select('title,file_path').eq('key', key).single();
+    if (!sheet || !sheet.file_path) throw new Error('الملف مش متاح دلوقتي');
+    const { data: signed, error: sErr } = await sb.storage.from('sheet-files').createSignedUrl(sheet.file_path, 300);
+    if (sErr || !signed) throw new Error('مقدرناش نوصل للملف — لو لسه دافع استنى الموافقة');
+    const user = await currentUser();
+    const email = (user && user.email) || '';
+    const bytes = await (await fetch(signed.signedUrl)).arrayBuffer();
+    const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
+    const doc = await PDFDocument.load(bytes);
+    const font = await doc.embedFont(StandardFonts.HelveticaBold);
+    doc.getPages().forEach(page => {
+      const { width, height } = page.getSize();
+      for (let y = 60; y < height; y += 170) {
+        for (let x = -40; x < width; x += 300) {
+          page.drawText(email, {
+            x, y, size: 15, font,
+            color: rgb(0.55, 0.55, 0.55), opacity: 0.28,
+            rotate: degrees(32)
+          });
+        }
+      }
+      page.drawText(email, { x: 24, y: 18, size: 9, font, color: rgb(0.4, 0.4, 0.4), opacity: 0.8 });
+    });
+    const out = await doc.save();
+    const url = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = sheet.title + '.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast('تم تنزيل الشيت ✓');
+  } catch (e) {
+    toast(e.message || 'حصلت مشكلة في التنزيل', 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+};
+
 </script>
 </body>
 </html>

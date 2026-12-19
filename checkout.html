@@ -42,7 +42,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (sheetKey) {
     const { data: sheet } = await sb.from('sheets').select('*').eq('key', sheetKey).eq('is_active', true).single();
     if (!sheet) { box.innerHTML = '<p class="empty">الشيت ده مش موجود.</p>'; return; }
-    if (!Number(sheet.price_egp)) { box.innerHTML = '<p class="empty">سعر الشيت ده لسه ما اتحددش — تابعنا قريب أو كلّم إدارة المنصة.</p>'; return; }
+    if (!Number(sheet.price_egp) || !sheet.file_path) { box.innerHTML = '<p class="empty">الشيت ده لسه مش متاح للبيع — تابعنا قريب أو كلّم إدارة المنصة.</p>'; return; }
     ITEM = { kind: 'sheet', courseId: null, sheetKey, title: sheet.title, amount: Number(sheet.price_egp) };
   } else if (courseId) {
     const { data: course } = await sb.from('courses').select('*').eq('id', courseId).single();
@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { data: pending } = await pendingQ.order('created_at', { ascending: false }).limit(1);
   if (pending && pending.length) {
     box.innerHTML = '<div class="card"><h2>طلبك لسه بيتراجع ⏳</h2>' +
-      '<p>بعت طلب دفع لـ <b>' + esc(ITEM.title) + '</b> (' + fmtEGP(pending[0].amount_egp) + ') بتاريخ ' + fmtDate(pending[0].created_at) + ' — الأدمن بيراجعه، وأول ما يتوافق عليه ' + (ITEM.kind === 'sheet' ? 'هنبعت لك الشيت' : 'الكورس هيتفتح لك') + '.</p>' +
+      '<p>بعت طلب دفع لـ <b>' + esc(ITEM.title) + '</b> (' + fmtEGP(pending[0].amount_egp) + ') بتاريخ ' + fmtDate(pending[0].created_at) + ' — الأدمن بيراجعه، وأول ما يتوافق عليه ' + (ITEM.kind === 'sheet' ? 'هتقدر تنزّل الشيت من حسابك' : 'الكورس هيتفتح لك') + '.</p>' +
       '<a class="btn btn-outline" href="account.html">متابعة طلباتي</a></div>';
     return;
   }
@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       '<b>خطوات الدفع اليدوي:</b><ol style="margin:8px 0 0;padding-inline-start:20px">' +
       '<li>حوّل <b>' + fmtEGP(ITEM.amount) + '</b> على ' + (payMethod === 'both' ? 'إنستا باي أو فودافون كاش' : methodLabel(payMethod)) + ' — الرقم: <b dir="ltr">' + esc(payNumber) + '</b> (باسم: ' + esc(payName) + ')</li>' +
       '<li>خد سكرين شوت من التحويل.</li>' +
-      '<li>ارفع السكرين شوت هنا مع رقمك اللي حوّلت منه، وهنراجع طلبك و' + (ITEM.kind === 'sheet' ? 'نبعت لك ملف الشيت' : 'نفتح لك الكورس') + '.</li>' +
+      '<li>ارفع السكرين شوت هنا مع رقمك اللي حوّلت منه، وهنراجع طلبك و' + (ITEM.kind === 'sheet' ? 'تفتح لك تنزيل الشيت من حسابك' : 'نفتح لك الكورس') + '.</li>' +
       '</ol></div>' +
     '<form id="payForm">' +
       '<div class="field"><label>طريقة الدفع</label>' + methodOptions + '</div>' +
@@ -139,7 +139,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       status: 'pending'
     });
     if (error) { $('#payMsg').textContent = 'مقدرناش نبعت الطلب: ' + error.message; btn.disabled = false; btn.textContent = 'ابعت طلب الدفع'; return; }
-    box.innerHTML = '<div class="card"><h2>طلبك اتبعت ✓</h2><p>طلب الدفع لـ <b>' + esc(ITEM.title) + '</b> وصل للأدمن — أول ما يتوافق عليه ' + (ITEM.kind === 'sheet' ? 'هنبعت لك الشيت على طول' : 'الكورس هيتفتح لك على طول') + '.</p><a class="btn btn-primary" href="account.html">متابعة طلباتي</a></div>';
+    box.innerHTML = '<div class="card"><h2>طلبك اتبعت ✓</h2><p>طلب الدفع لـ <b>' + esc(ITEM.title) + '</b> وصل للأدمن — أول ما يتوافق عليه ' + (ITEM.kind === 'sheet' ? 'هتقدر تنزّل الشيت من صفحة حسابك على طول' : 'الكورس هيتفتح لك على طول') + '.</p><a class="btn btn-primary" href="account.html">متابعة طلباتي</a></div>';
   };
 });
 </script>

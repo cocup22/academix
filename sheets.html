@@ -27,15 +27,15 @@
 </header>
 
 <main class="container section">
-  <h1 style="margin:4px 0">شيتات إكسيل جاهزة 📊</h1>
-  <p class="muted">شيتات مساحة جاهزة للشغل على طول — فيها مثال محلول ومعادلات شغالة، تكتب قراءاتك بس والنتائج تطلع لوحدها. اشتري الشيت اللي محتاجه بطلب دفع زي الكورسات، وهنبعتهولك بعد موافقة الأدمن على التحويل.</p>
+  <h1 style="margin:4px 0">شيتات بنك الأسئلة 📊</h1>
+  <p class="muted">بنك أسئلة بالحل لكل مادة — اشتري الشيت بطلب دفع زي الكورسات، وبعد موافقة الأدمن تقدر تنزّله من صفحة حسابك، والنسخة اللي تنزل لك عليها علامة مائية بإيميلك.</p>
 
   <div class="grid">
     <div class="card" id="sheet-level">
       <div class="cover"><img src="images/cover-sheet-level.jpg" alt="شيت الميزانية"></div>
       <h3>شيت الميزانية</h3>
-      <p class="muted">جدول ميزانية كامل بطريقة منسوب سطح الميزان — للرفع المساحي وحساب المناسيب.</p>
-      <p class="small">جواه إيه:<br>• قراءة خلفية ومتوسطة وأمامية<br>• منسوب سطح الميزان والمنسوب بيتحسبوا لوحدهم<br>• مثال محلول 5 نقاط + صفوف فاضية لشغلك<br>• تحقق تلقائي: مجموع الخلفية − الأمامية</p>
+      <p class="muted">أسئلة الميزانية بالحل — تدريب على الامتحان خطوة بخطوة.</p>
+      <p class="small">ملف PDF بالأسئلة والحل — بينزل لك بعلامة مائية بإيميلك بعد الشراء.</p>
       <p><b>السعر: <span data-sheet-price="level">يحدده الأدمن</span></b></p>
       <div class="actions"><a class="btn btn-primary" data-sheet-buy="level" href="checkout.html?sheet=level">اشتري الشيت</a></div>
     </div>
@@ -43,8 +43,8 @@
     <div class="card" id="sheet-traverse">
       <div class="cover"><img src="images/cover-sheet-traverse.jpg" alt="شيت الترافيرس"></div>
       <h3>شيت الترافيرس</h3>
-      <p class="muted">جدول ترافيرس — من الانحراف والمسافة لإحداثيات النقاط، مع حساب خطأ القفل.</p>
-      <p class="small">جواه إيه:<br>• ΔE و ΔN والإحداثيات بمعادلات شغالة<br>• مثال ترافيرس مغلق 3 أضلاع<br>• خطأ القفل والدقة النسبية بيتحسبوا لوحدهم<br>• غيّر إحداثي البداية والجدول كله يتحدث</p>
+      <p class="muted">أسئلة الترافيرس بالحل — انحرافات وإحداثيات وخطأ قفل.</p>
+      <p class="small">ملف PDF بالأسئلة والحل — بينزل لك بعلامة مائية بإيميلك بعد الشراء.</p>
       <p><b>السعر: <span data-sheet-price="traverse">يحدده الأدمن</span></b></p>
       <div class="actions"><a class="btn btn-primary" data-sheet-buy="traverse" href="checkout.html?sheet=traverse">اشتري الشيت</a></div>
     </div>
@@ -52,15 +52,15 @@
     <div class="card" id="sheet-cutfill">
       <div class="cover"><img src="images/cover-sheet-earthwork.jpg" alt="شيت حصر الحفر والردم"></div>
       <h3>شيت حصر الحفر والردم</h3>
-      <p class="muted">حصر كميات الحفر والردم بشبكة مناسيب — اكتب مناسيب الأرض والتصميم وخد الحجوم.</p>
-      <p class="small">جواه إيه:<br>• شبكة 4×4 لمناسيب الأرض والتصميم<br>• عمق كل نقطة وحجم كل خلية بمعادلات<br>• إجمالي الحفر والردم والصافي<br>• مثال محلول: حفر 50 م³ وردم 36.25 م³</p>
+      <p class="muted">أسئلة حصر الحفر والردم بالحل — شبكات مناسيب وحجوم.</p>
+      <p class="small">ملف PDF بالأسئلة والحل — بينزل لك بعلامة مائية بإيميلك بعد الشراء.</p>
       <p><b>السعر: <span data-sheet-price="cutfill">يحدده الأدمن</span></b></p>
       <div class="actions"><a class="btn btn-primary" data-sheet-buy="cutfill" href="checkout.html?sheet=cutfill">اشتري الشيت</a></div>
     </div>
   </div>
 
   <div class="notice warn">
-    <b>ملحوظة:</b> الشيتات للاستخدام الشخصي في شغلك ودراستك، وكل شيت فيه مثال محلول تقدر تمسحه وتكتب قراءاتك مكانه.
+    <b>ملحوظة:</b> الشيتات للاستخدام الشخصي في مذاكرتك، وكل نسخة بتنزل بعلامة مائية بإيميل صاحبها.
   </div>
 </main>
 
@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   (sheets || []).forEach(sh => {
     const priceEl = document.querySelector('[data-sheet-price="' + sh.key + '"]');
     const buyEl = document.querySelector('[data-sheet-buy="' + sh.key + '"]');
-    if (Number(sh.price_egp) > 0) {
+    if (Number(sh.price_egp) > 0 && sh.file_path) {
       if (priceEl) priceEl.textContent = fmtEGP(sh.price_egp);
     } else {
       if (priceEl) priceEl.textContent = 'لسه ما اتحددش';
