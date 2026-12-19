@@ -2,7 +2,7 @@
 -- ACADEMIX — حسابات المحاضرين + بيع الشيتات بطلب دفع
 -- نفّذ الملف ده كاملاً في Supabase Dashboard → SQL Editor
 -- ============================================================
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
 
 -- ---------- sheets: الشيتات وأسعارها (الأدمن بيحدد السعر) ----------
 create table if not exists public.sheets (
@@ -89,7 +89,7 @@ on conflict (key) do update set value = '0'::jsonb;
 -- ---------- دوال المحاضرين ----------
 -- الأدمن يضبط باسورد المحاضر (بيتخزن مشفّر bcrypt، مش نص صريح)
 create or replace function public.admin_set_lecturer_password(p_lecturer_id uuid, p_password text)
-returns void language plpgsql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
   if not public.is_admin() then raise exception 'not admin'; end if;
   if length(coalesce(p_password,'')) < 6 then raise exception 'password too short'; end if;
@@ -101,7 +101,7 @@ end $$;
 
 -- دخول المحاضر باسم مستخدم وباسورد
 create or replace function public.lecturer_login(p_username text, p_password text)
-returns jsonb language plpgsql security definer set search_path = public as $$
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare
   v public.lecturers%rowtype;
   v_token uuid;
