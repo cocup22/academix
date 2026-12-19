@@ -56,6 +56,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const box = $('#accountBox');
   const { data: courses } = await sb.from('courses').select('id,title').order('sort_order');
   const courseTitle = id => (courses || []).find(c => c.id === id)?.title || '—';
+  const { data: sheetRows } = await sb.from('sheets').select('key,title');
+  const sheetTitle = k => (sheetRows || []).find(x => x.key === k)?.title || 'شيت';
   const settings = await loadSettings();
 
   // الاشتراكات
@@ -93,7 +95,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   reqsHtml += (!reqs || !reqs.length)
     ? '<p class="empty">مفيش طلبات دفع.</p>'
     : '<div class="table-wrap"><table><tr><th>الحاجة</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th><th>التاريخ</th></tr>' +
-      reqs.map(r => '<tr><td>' + esc(r.is_bundle ? (settings.bundle_title || 'الشامل') : courseTitle(r.course_id)) + '</td><td>' + fmtEGP(r.amount_egp) + '</td><td>' + (r.method === 'vodafone' ? 'فودافون كاش' : 'إنستا باي') + '</td><td><span class="badge ' + (STATUS_BADGE[r.status] || '') + '">' + (STATUS_LABEL[r.status] || r.status) + '</span>' + (r.admin_note ? '<br><span class="small muted">' + esc(r.admin_note) + '</span>' : '') + '</td><td>' + fmtDate(r.created_at) + '</td></tr>').join('') + '</table></div>';
+      reqs.map(r => '<tr><td>' + esc(r.sheet_key ? sheetTitle(r.sheet_key) : r.is_bundle ? (settings.bundle_title || 'الشامل') : courseTitle(r.course_id)) + '</td><td>' + fmtEGP(r.amount_egp) + '</td><td>' + (r.method === 'vodafone' ? 'فودافون كاش' : 'إنستا باي') + '</td><td><span class="badge ' + (STATUS_BADGE[r.status] || '') + '">' + (STATUS_LABEL[r.status] || r.status) + '</span>' + (r.admin_note ? '<br><span class="small muted">' + esc(r.admin_note) + '</span>' : '') + '</td><td>' + fmtDate(r.created_at) + '</td></tr>').join('') + '</table></div>';
 
   // تسجيلات أوفلاين
   const { data: offs } = await sb.from('offline_registrations').select('*').eq('student_id', user.id).order('created_at', { ascending: false });

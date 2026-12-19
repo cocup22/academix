@@ -28,7 +28,7 @@
 
 <main class="container section">
   <h1 style="margin:4px 0">شيتات إكسيل جاهزة 📊</h1>
-  <p class="muted">شيتات مساحة جاهزة للشغل على طول — فيها مثال محلول ومعادلات شغالة، تكتب قراءاتك بس والنتائج تطلع لوحدها. اطلب الشيت اللي محتاجه وهنبعتهولك بعد الدفع.</p>
+  <p class="muted">شيتات مساحة جاهزة للشغل على طول — فيها مثال محلول ومعادلات شغالة، تكتب قراءاتك بس والنتائج تطلع لوحدها. اشتري الشيت اللي محتاجه بطلب دفع زي الكورسات، وهنبعتهولك بعد موافقة الأدمن على التحويل.</p>
 
   <div class="grid">
     <div class="card" id="sheet-level">
@@ -36,8 +36,8 @@
       <h3>شيت الميزانية</h3>
       <p class="muted">جدول ميزانية كامل بطريقة منسوب سطح الميزان — للرفع المساحي وحساب المناسيب.</p>
       <p class="small">جواه إيه:<br>• قراءة خلفية ومتوسطة وأمامية<br>• منسوب سطح الميزان والمنسوب بيتحسبوا لوحدهم<br>• مثال محلول 5 نقاط + صفوف فاضية لشغلك<br>• تحقق تلقائي: مجموع الخلفية − الأمامية</p>
-      <p><b>السعر: يحدده الأدمن</b></p>
-      <div class="actions"><button class="btn btn-primary order-btn" type="button" data-sheet="شيت الميزانية">اطلب الشيت</button></div>
+      <p><b>السعر: <span data-sheet-price="level">يحدده الأدمن</span></b></p>
+      <div class="actions"><a class="btn btn-primary" data-sheet-buy="level" href="checkout.html?sheet=level">اشتري الشيت</a></div>
     </div>
 
     <div class="card" id="sheet-traverse">
@@ -45,8 +45,8 @@
       <h3>شيت الترافيرس</h3>
       <p class="muted">جدول ترافيرس — من الانحراف والمسافة لإحداثيات النقاط، مع حساب خطأ القفل.</p>
       <p class="small">جواه إيه:<br>• ΔE و ΔN والإحداثيات بمعادلات شغالة<br>• مثال ترافيرس مغلق 3 أضلاع<br>• خطأ القفل والدقة النسبية بيتحسبوا لوحدهم<br>• غيّر إحداثي البداية والجدول كله يتحدث</p>
-      <p><b>السعر: يحدده الأدمن</b></p>
-      <div class="actions"><button class="btn btn-primary order-btn" type="button" data-sheet="شيت الترافيرس">اطلب الشيت</button></div>
+      <p><b>السعر: <span data-sheet-price="traverse">يحدده الأدمن</span></b></p>
+      <div class="actions"><a class="btn btn-primary" data-sheet-buy="traverse" href="checkout.html?sheet=traverse">اشتري الشيت</a></div>
     </div>
 
     <div class="card" id="sheet-cutfill">
@@ -54,16 +54,9 @@
       <h3>شيت حصر الحفر والردم</h3>
       <p class="muted">حصر كميات الحفر والردم بشبكة مناسيب — اكتب مناسيب الأرض والتصميم وخد الحجوم.</p>
       <p class="small">جواه إيه:<br>• شبكة 4×4 لمناسيب الأرض والتصميم<br>• عمق كل نقطة وحجم كل خلية بمعادلات<br>• إجمالي الحفر والردم والصافي<br>• مثال محلول: حفر 50 م³ وردم 36.25 م³</p>
-      <p><b>السعر: يحدده الأدمن</b></p>
-      <div class="actions"><button class="btn btn-primary order-btn" type="button" data-sheet="شيت حصر الحفر والردم">اطلب الشيت</button></div>
+      <p><b>السعر: <span data-sheet-price="cutfill">يحدده الأدمن</span></b></p>
+      <div class="actions"><a class="btn btn-primary" data-sheet-buy="cutfill" href="checkout.html?sheet=cutfill">اشتري الشيت</a></div>
     </div>
-  </div>
-
-  <div id="orderBox" class="notice" style="display:none;margin-top:24px">
-    <h3 style="margin-top:0">طلب: <span id="orderSheetName"></span></h3>
-    <p>السعر: <b>يحدده الأدمن</b> — هنبلغك بيه بعد الطلب.</p>
-    <p>للدفع: حوّل على <b id="payMethod">إنستا باي / فودافون كاش</b> على الرقم <b id="payNumber">...</b></p>
-    <p>بعد التحويل: ابعت سكرين شوت الإيصال للأدمن مع اسم الشيت (<span id="orderSheetName2"></span>)، وهيبعتلك ملف الإكسيل.</p>
   </div>
 
   <div class="notice warn">
@@ -75,29 +68,16 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
-  // رقم الدفع من إعدادات الموقع
-  try {
-    const settings = await loadSettings();
-    const num = (settings.payment_number || '').trim();
-    const method = (settings.payment_method || '').trim();
-    document.getElementById('payNumber').textContent = num || 'اسأل الأدمن على رقم التحويل';
-    if (method) {
-      document.getElementById('payMethod').textContent =
-        method === 'instapay' ? 'إنستا باي' : method === 'vodafone' ? 'فودافون كاش' : method;
+  const { data: sheets } = await sb.from('sheets').select('*').eq('is_active', true);
+  (sheets || []).forEach(sh => {
+    const priceEl = document.querySelector('[data-sheet-price="' + sh.key + '"]');
+    const buyEl = document.querySelector('[data-sheet-buy="' + sh.key + '"]');
+    if (Number(sh.price_egp) > 0) {
+      if (priceEl) priceEl.textContent = fmtEGP(sh.price_egp);
+    } else {
+      if (priceEl) priceEl.textContent = 'لسه ما اتحددش';
+      if (buyEl) { buyEl.textContent = 'قريباً'; buyEl.classList.add('btn-outline'); buyEl.removeAttribute('href'); }
     }
-  } catch (e) {
-    document.getElementById('payNumber').textContent = 'اسأل الأدمن على رقم التحويل';
-  }
-
-  document.querySelectorAll('.order-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const name = btn.getAttribute('data-sheet');
-      document.getElementById('orderSheetName').textContent = name;
-      document.getElementById('orderSheetName2').textContent = name;
-      const box = document.getElementById('orderBox');
-      box.style.display = 'block';
-      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
   });
 });
 </script>

@@ -36,8 +36,7 @@
 <main class="container">
   <section class="section" id="courses">
     <h2>الكورسات المتاحة</h2>
-    <p class="muted">اختار كورس لوحده، أو اشترك في الشامل وافتح كل الكورسات بسعر واحد.</p>
-    <div id="bundleBox"></div>
+    <p class="muted">اختار الكورس اللي محتاجه واشترك فيه لوحده.</p>
     <div class="grid" id="courseGrid"><p class="empty">جاري تحميل الكورسات...</p></div>
   </section>
 
@@ -145,7 +144,7 @@
     <h2>إزاي تشترك؟</h2>
     <div class="grid">
       <div class="card"><h3>1️⃣ سجّل حساب</h3><p>سجّل بحساب جوجل أو بالإيميل وكلمة سر.</p></div>
-      <div class="card"><h3>2️⃣ اختار وادفع</h3><p>اختار كورس أو الشامل، وحوّل على إنستا باي أو فودافون كاش وارفع صورة التحويل.</p></div>
+      <div class="card"><h3>2️⃣ اختار وادفع</h3><p>اختار كورس، وحوّل على فودافون كاش وارفع صورة التحويل.</p></div>
       <div class="card"><h3>3️⃣ اتعلّم</h3><p>بعد موافقة الأدمن الكورس بيتفتح لك، وتقدر تتابع تقدمك درس بدرس. وفيه كمان تسجيل حضور أوفلاين.</p></div>
     </div>
   </section>
@@ -163,19 +162,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const settings = await loadSettings();
   const prices = await getAllCoursePrices();
 
-  // بطاقة الشامل
-  const bundlePrice = Number(settings.bundle_price_egp ?? 0);
-  const bundleTitle = settings.bundle_title || 'الشامل — كل الكورسات';
-  if (bundlePrice > 0) {
-    $('#bundleBox').innerHTML =
-      '<div class="card bundle-card">' +
-        '<span class="badge badge-bundle">عرض الشامل</span>' +
-        '<h3>' + esc(bundleTitle) + '</h3>' +
-        '<p class="muted">اشتراك واحد يفتح لك كل الكورسات الحالية — ميزان، توتال ستيشن، GPS/GNSS.</p>' +
-        '<div class="price">' + fmtEGP(bundlePrice) + '</div>' +
-        '<div class="actions"><a class="btn btn-accent" href="checkout.html?bundle=1">اشترك في الشامل</a></div>' +
-      '</div>';
-  }
 
   // قائمة الكورسات
   const { data: courses, error } = await sb.from('courses')

@@ -97,8 +97,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   HAS_ACCESS = await canAccess(id);
   const done = await myDoneLessonIds();
 
-  const settings = await loadSettings();
-  const bundlePrice = Number(settings.bundle_price_egp ?? 0);
   const hasFree = LESSONS.some(l => l.is_free);
 
   $('#courseBox').innerHTML =
@@ -111,8 +109,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       (HAS_ACCESS
         ? '<span class="muted">الكورس مفتوح لك — اختار درس من القايمة تحت.</span>'
         : '<a class="btn btn-primary" href="checkout.html?course=' + course.id + '">اشترك أونلاين</a>') +
-      (bundlePrice > 0 && !HAS_ACCESS
-        ? '<a class="btn btn-accent" href="checkout.html?bundle=1">أو اشترك في الشامل (' + fmtEGP(bundlePrice) + ')</a>' : '') +
     '</div>';
 
   $('#lessonList').innerHTML = LESSONS.length ? LESSONS.map((l, i) => {

@@ -34,6 +34,7 @@
       <button data-tab="requests">طلبات الدفع <span id="pendingCount"></span></button>
       <button data-tab="subs">الاشتراكات</button>
       <button data-tab="students">الطلاب</button>
+      <button data-tab="lecturers">المحاضرين</button>
       <button data-tab="offline">الحضور الأوفلاين</button>
       <button data-tab="training">التدريب الميداني <span id="trainingCount"></span></button>
       <button data-tab="complaints">الشكاوى <span id="complaintsCount"></span></button>
@@ -94,9 +95,9 @@
         <h3 style="margin-top:0">سعر كل كورس لوحده</h3>
         <p class="muted">الأسعار دي هي اللي بتظهر للطلاب — عدّلها في أي وقت من هنا، من غير أي تعديل في الكود.</p>
         <div id="priceList"></div>
-        <h3 style="margin-top:24px">سعر الشامل (كل الكورسات مع بعض)</h3>
-        <div class="field"><label>عنوان الباقة</label><input type="text" id="bundleTitle"></div>
-        <div class="field"><label>سعر الشامل (ج.م)</label><input type="number" id="bundlePrice" min="0" step="1"></div>
+        <h3 style="margin-top:24px">أسعار الشيتات</h3>
+        <p class="muted">الشيت اللي سعره صفر هيظهر للطلاب «قريباً» ومش هيتباع لحد ما تحدد سعره.</p>
+        <div id="sheetPriceList"></div>
         <button class="btn btn-primary" id="savePricesBtn">حفظ الأسعار</button>
       </div>
     </section>
@@ -139,6 +140,27 @@
       <div id="studentTable"></div>
     </section>
 
+    <!-- المحاضرين -->
+    <section class="tab-pane" id="pane-lecturers">
+      <div class="card">
+        <h3 id="lecturerFormTitle" style="margin-top:0">إنشاء حساب محاضر</h3>
+        <p class="muted">المحاضر بيدخل من صفحة <a href="lecturer.html" target="_blank" rel="noopener">لوحة المحاضر</a> باسم المستخدم وكلمة السر اللي هتعملهم له هنا، وبيشوف بس الكورسات والشيتات اللي تعلّم عليها له: عدد المشتركين والمبيعات ونسبته والمستحق له.</p>
+        <form id="lecturerForm">
+          <input type="hidden" id="lecId">
+          <div class="field"><label>اسم المحاضر</label><input type="text" id="lecName" required placeholder="مثال: د. أحمد محمد"></div>
+          <div class="field"><label>اسم المستخدم (للدخول — حروف إنجليزي وأرقام)</label><input type="text" id="lecUsername" required dir="ltr" style="text-align:left" placeholder="ahmed"></div>
+          <div class="field"><label id="lecPassLabel">كلمة السر (6 حروف على الأقل)</label><input type="text" id="lecPassword" dir="ltr" style="text-align:left" placeholder="اكتبها وابعتهاله"></div>
+          <div class="field"><label>نسبة المحاضر من المبيعات ٪ (انت اللي بتحددها له)</label><input type="number" id="lecPercent" min="0" max="100" step="0.5" required placeholder="مثال: 40"></div>
+          <div class="field"><label>الكورسات اللي تخصه</label><div id="lecCourseChecks"></div></div>
+          <div class="field"><label>الشيتات اللي تخصه</label><div id="lecSheetChecks"></div></div>
+          <div class="field"><label><input type="checkbox" id="lecActive" checked> الحساب نشط (يقدر يدخل)</label></div>
+          <button class="btn btn-primary" type="submit">حفظ المحاضر</button>
+          <button class="btn btn-outline" type="button" id="lecCancel" style="display:none">إلغاء التعديل</button>
+        </form>
+      </div>
+      <div id="lecturerTable" style="margin-top:18px"></div>
+    </section>
+
     <!-- الأوفلاين -->
     <section class="tab-pane" id="pane-offline">
       <div class="field"><label>فلتر بالكورس</label><select id="offCourseFilter"><option value="">كل الكورسات</option></select></div>
@@ -163,7 +185,7 @@
 <footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
 
 <script>
-let COURSES = [], SETTINGS = {};
+let COURSES = [], SETTINGS = {}, SHEETS = [], LECTURERS = [], LECTURER_ITEMS = [];
 const addMonths = (date, m) => { const d = new Date(date); d.setMonth(d.getMonth() + Number(m)); return d; };
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -185,7 +207,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   await loadAll();
-  bindCourseForm(); bindLessonForm(); bindPrices(); bindPaySettings();
+  bindCourseForm(); bindLessonForm(); bindPrices(); bindPaySettings(); bindLecturerForm();
   $('#reqFilter').onchange = renderRequests;
   $('#offCourseFilter').onchange = renderOffline;
   $('#trainingFilter').onchange = renderTraining;
@@ -195,8 +217,10 @@ async function loadAll() {
   SETTINGS = await loadSettings(true);
   const { data } = await sb.from('courses').select('*').order('sort_order').order('created_at');
   COURSES = data || [];
+  const { data: sheetData } = await sb.from('sheets').select('*').order('sort_order');
+  SHEETS = sheetData || [];
   renderCourses(); renderLessonCourseSelect(); renderLessons(); renderPricesTab(); renderPaySettingsTab();
-  renderRequests(); renderSubs(); renderStudents(); renderOffline(); renderTraining(); renderComplaints();
+  renderRequests(); renderSubs(); renderStudents(); renderLecturers(); renderOffline(); renderTraining(); renderComplaints();
 }
 
 /* ---------- الكورسات ---------- */
@@ -453,8 +477,9 @@ function renderPricesTab() {
   getAllCoursePrices().then(map => {
     $$('[data-course-price]').forEach(inp => { inp.value = map[inp.dataset.coursePrice] ?? ''; });
   });
-  $('#bundleTitle').value = SETTINGS.bundle_title || 'الشامل — كل الكورسات';
-  $('#bundlePrice').value = SETTINGS.bundle_price_egp ?? '';
+  $('#sheetPriceList').innerHTML = SHEETS.map(sh =>
+    '<div class="field"><label>' + esc(sh.title) + ' (ج.م)</label>' +
+    '<input type="number" min="0" step="1" data-sheet-price="' + sh.key + '" value="' + (Number(sh.price_egp) || '') + '" placeholder="0 = مش للبيع لسه"></div>').join('');
 }
 function bindPrices() {
   $('#savePricesBtn').onclick = async () => {
@@ -462,8 +487,11 @@ function bindPrices() {
       const price = inp.value === '' ? 0 : Number(inp.value);
       await sb.from('course_prices').upsert({ course_id: inp.dataset.coursePrice, price_egp: price });
     }
-    await sb.from('settings').upsert({ key: 'bundle_title', value: $('#bundleTitle').value.trim() || 'الشامل — كل الكورسات' });
-    await sb.from('settings').upsert({ key: 'bundle_price_egp', value: Number($('#bundlePrice').value || 0) });
+    for (const inp of $$('[data-sheet-price]')) {
+      const price = inp.value === '' ? 0 : Number(inp.value);
+      await sb.from('sheets').update({ price_egp: price }).eq('key', inp.dataset.sheetPrice);
+    }
+    await sb.from('settings').upsert({ key: 'bundle_price_egp', value: 0 }); // الشامل ملغي
     toast('تم حفظ الأسعار ✓'); await loadAll();
   };
 }
@@ -503,13 +531,13 @@ async function renderRequests() {
         const { data: s } = await sb.storage.from('receipts').createSignedUrl(r.screenshot_path, 3600);
         if (s) shot = '<a href="' + s.signedUrl + '" target="_blank" rel="noopener">عرض الصورة</a>';
       }
-      const item = r.is_bundle ? (SETTINGS.bundle_title || 'الشامل') : (COURSES.find(c => c.id === r.course_id)?.title || '—');
+      const item = r.sheet_key ? (SHEETS.find(x => x.key === r.sheet_key)?.title || 'شيت') : r.is_bundle ? (SETTINGS.bundle_title || 'الشامل') : (COURSES.find(c => c.id === r.course_id)?.title || '—');
       const who = (r.profiles?.full_name || '') + ' — ' + (r.profiles?.email || '');
       return '<tr><td>' + esc(who) + '<br><span class="muted small" dir="ltr">' + esc(r.sender_number) + '</span></td>' +
         '<td>' + esc(item) + '</td><td>' + fmtEGP(r.amount_egp) + '</td><td>' + (r.method === 'vodafone' ? 'فودافون كاش' : 'إنستا باي') + '</td>' +
         '<td>' + shot + '</td><td><span class="badge ' + (r.status === 'pending' ? 'badge-pending' : r.status === 'approved' ? 'badge-approved' : 'badge-rejected') + '">' + ({ pending: 'لسه بيتراجع', approved: 'مقبول', rejected: 'مرفوض' }[r.status] || r.status) + '</span>' + (r.admin_note ? '<br><span class="small muted">' + esc(r.admin_note) + '</span>' : '') + '</td>' +
         '<td>' + (r.status === 'pending'
-          ? '<label class="small">المدة (شهر) <input type="number" min="1" value="' + (SETTINGS.subscription_months ?? 1) + '" id="months-' + r.id + '" style="width:64px"></label> ' +
+          ? (r.sheet_key ? '' : '<label class="small">المدة (شهر) <input type="number" min="1" value="' + (SETTINGS.subscription_months ?? 1) + '" id="months-' + r.id + '" style="width:64px"></label> ') +
             '<button class="btn btn-sm btn-green" onclick="approveReq(\'' + r.id + '\')">قبول وتفعيل</button> ' +
             '<button class="btn btn-sm btn-danger" onclick="rejectReq(\'' + r.id + '\')">رفض</button>'
           : '<span class="muted small">' + fmtDate(r.reviewed_at) + '</span>') + '</td></tr>';
@@ -521,6 +549,13 @@ window.approveReq = async (id) => {
   if (!req) return;
   const months = Number(($('#months-' + id) || {}).value || SETTINGS.subscription_months || 1);
   const now = new Date();
+  if (req.sheet_key) {
+    const { error: e2 } = await sb.from('payment_requests').update({ status: 'approved', reviewed_at: now.toISOString() }).eq('id', id);
+    if (e2) { toast('حصلت مشكلة: ' + e2.message, 'err'); return; }
+    toast('تم قبول طلب الشيت ✓ — البيعة اتحسبت، ابعت الملف للطالب');
+    await loadAll();
+    return;
+  }
   const { error: e1 } = await sb.from('subscriptions').insert({
     student_id: req.student_id,
     course_id: req.is_bundle ? null : req.course_id,
@@ -682,6 +717,114 @@ window.setTrainingStatus = async (id, status) => {
   toast(status === 'confirmed' ? 'تم تأكيد الحجز ✓' : 'تم إلغاء الحجز');
   await renderTraining();
 };
+/* ---------- المحاضرين ---------- */
+async function renderLecturers() {
+  const [{ data: lecs }, { data: items }] = await Promise.all([
+    sb.from('lecturers').select('id,full_name,username,commission_percent,is_active,created_at').order('created_at'),
+    sb.from('lecturer_items').select('*')
+  ]);
+  LECTURERS = lecs || []; LECTURER_ITEMS = items || [];
+  renderLecturerChecks();
+  $('#lecturerTable').innerHTML = LECTURERS.length
+    ? '<div class="table-wrap"><table><tr><th>المحاضر</th><th>اسم المستخدم</th><th>النسبة</th><th>حاجته</th><th>الحالة</th><th>إجراءات</th></tr>' +
+      LECTURERS.map(l => {
+        const mine = LECTURER_ITEMS.filter(i => i.lecturer_id === l.id);
+        const names = mine.map(i => i.item_type === 'course'
+          ? (COURSES.find(c => c.id === i.course_id)?.title || 'كورس')
+          : (SHEETS.find(x => x.key === i.sheet_key)?.title || 'شيت')).join('، ') || '—';
+        return '<tr><td><b>' + esc(l.full_name) + '</b></td><td dir="ltr">' + esc(l.username) + '</td>' +
+          '<td>' + Number(l.commission_percent) + '٪</td><td>' + esc(names) + '</td>' +
+          '<td>' + (l.is_active ? 'نشط' : '🚫 موقوف') + '</td>' +
+          '<td><button class="btn btn-sm btn-outline" onclick="editLecturer(\'' + l.id + '\')">تعديل</button> ' +
+          '<button class="btn btn-sm btn-danger" onclick="deleteLecturer(\'' + l.id + '\', this)">حذف</button></td></tr>';
+      }).join('') + '</table></div>'
+    : '<p class="empty">مفيش محاضرين لسه — اعمل أول حساب من الفورم فوق.</p>';
+}
+function renderLecturerChecks() {
+  const keepCourses = new Set($$('[data-lec-course]:checked').map(i => i.dataset.lecCourse));
+  const keepSheets = new Set($$('[data-lec-sheet]:checked').map(i => i.dataset.lecSheet));
+  $('#lecCourseChecks').innerHTML = COURSES.map(c =>
+    '<label style="display:block;margin:4px 0"><input type="checkbox" data-lec-course="' + c.id + '"' + (keepCourses.has(c.id) ? ' checked' : '') + '> ' + esc(c.title) + '</label>').join('') || '<span class="muted small">مفيش كورسات.</span>';
+  $('#lecSheetChecks').innerHTML = SHEETS.map(sh =>
+    '<label style="display:block;margin:4px 0"><input type="checkbox" data-lec-sheet="' + sh.key + '"' + (keepSheets.has(sh.key) ? ' checked' : '') + '> ' + esc(sh.title) + '</label>').join('');
+}
+function resetLecturerForm() {
+  $('#lecturerForm').reset(); $('#lecId').value = ''; $('#lecActive').checked = true;
+  $$('[data-lec-course],[data-lec-sheet]').forEach(i => i.checked = false);
+  $('#lecturerFormTitle').textContent = 'إنشاء حساب محاضر';
+  $('#lecPassLabel').textContent = 'كلمة السر (6 حروف على الأقل)';
+  $('#lecCancel').style.display = 'none';
+}
+function bindLecturerForm() {
+  $('#lecCancel').onclick = resetLecturerForm;
+  $('#lecturerForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const id = $('#lecId').value;
+    const username = $('#lecUsername').value.trim().toLowerCase();
+    const password = $('#lecPassword').value;
+    const percent = Number($('#lecPercent').value);
+    if (!/^[a-z0-9_.-]{3,}$/.test(username)) { toast('اسم المستخدم لازم حروف إنجليزي وأرقام، 3 على الأقل', 'err'); return; }
+    if (!id && password.length < 6) { toast('كلمة السر لازم 6 حروف على الأقل', 'err'); return; }
+    if (password && password.length < 6) { toast('كلمة السر لازم 6 حروف على الأقل', 'err'); return; }
+    if (!(percent >= 0 && percent <= 100)) { toast('النسبة لازم بين صفر و100', 'err'); return; }
+    const row = {
+      full_name: $('#lecName').value.trim(),
+      username,
+      commission_percent: percent,
+      is_active: $('#lecActive').checked
+    };
+    let lecId = id;
+    if (id) {
+      const { error } = await sb.from('lecturers').update(row).eq('id', id);
+      if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+    } else {
+      const { data, error } = await sb.from('lecturers').insert(row).select('id').single();
+      if (error) { toast(error.message.includes('duplicate') ? 'اسم المستخدم ده مستخدم قبل كده — اختار غيره' : 'حصلت مشكلة: ' + error.message, 'err'); return; }
+      lecId = data.id;
+    }
+    if (password) {
+      const { error } = await sb.rpc('admin_set_lecturer_password', { p_lecturer_id: lecId, p_password: password });
+      if (error) { toast('الحساب اتحفظ بس كلمة السر ما اتضبطتش: ' + error.message, 'err'); return; }
+    }
+    await sb.from('lecturer_items').delete().eq('lecturer_id', lecId);
+    const items = [
+      ...$$('[data-lec-course]:checked').map(i => ({ lecturer_id: lecId, item_type: 'course', course_id: i.dataset.lecCourse })),
+      ...$$('[data-lec-sheet]:checked').map(i => ({ lecturer_id: lecId, item_type: 'sheet', sheet_key: i.dataset.lecSheet }))
+    ];
+    if (items.length) {
+      const { error } = await sb.from('lecturer_items').insert(items);
+      if (error) { toast('الحساب اتحفظ بس ربط الكورسات/الشيتات فشل: ' + error.message, 'err'); return; }
+    }
+    toast(id ? 'تم تعديل المحاضر ✓' : 'تم إنشاء حساب المحاضر ✓ — ابعت له اسم المستخدم وكلمة السر ولينك لوحة المحاضر');
+    resetLecturerForm();
+    await renderLecturers();
+  };
+}
+window.editLecturer = (id) => {
+  const l = LECTURERS.find(x => x.id === id); if (!l) return;
+  $('#lecId').value = l.id; $('#lecName').value = l.full_name; $('#lecUsername').value = l.username;
+  $('#lecPassword').value = ''; $('#lecPercent').value = Number(l.commission_percent);
+  $('#lecActive').checked = l.is_active;
+  const mine = LECTURER_ITEMS.filter(i => i.lecturer_id === id);
+  $$('[data-lec-course]').forEach(i => i.checked = mine.some(m => m.course_id === i.dataset.lecCourse));
+  $$('[data-lec-sheet]').forEach(i => i.checked = mine.some(m => m.sheet_key === i.dataset.lecSheet));
+  $('#lecturerFormTitle').textContent = 'تعديل محاضر: ' + l.full_name;
+  $('#lecPassLabel').textContent = 'كلمة سر جديدة (سيبها فاضية لو مش عايز تغيّرها)';
+  $('#lecCancel').style.display = '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+window.deleteLecturer = async (id, btn) => {
+  if (btn && btn.dataset.armed !== '1') {
+    btn.dataset.armed = '1'; btn.textContent = 'متأكد؟ دوس تاني للحذف';
+    setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = ''; btn.textContent = 'حذف'; } }, 4000);
+    return;
+  }
+  const { error } = await sb.from('lecturers').delete().eq('id', id);
+  if (error) { toast('حصلت مشكلة: ' + error.message, 'err'); return; }
+  toast('تم حذف حساب المحاضر');
+  await renderLecturers();
+};
+
 </script>
 </body>
 </html>

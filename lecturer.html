@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة المحاضر — ACADEMIX</title>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('academix-theme')||'light')}catch(e){}</script>
+<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a></nav>
+    <div id="authArea"></div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
+  </div>
+</header>
+
+<main class="container section">
+  <h1>لوحة المحاضر 👨‍🏫</h1>
+
+  <div id="loginBox" class="form-box card" style="display:none">
+    <h2 style="margin-top:0">سجّل دخول</h2>
+    <p class="muted">الدخول باسم المستخدم وكلمة السر اللي إدارة المنصة عملتهم لك.</p>
+    <form id="loginForm">
+      <div class="field"><label>اسم المستخدم</label><input type="text" id="lecUsername" required dir="ltr" style="text-align:left" autocomplete="username"></div>
+      <div class="field"><label>كلمة السر</label><input type="password" id="lecPassword" required autocomplete="current-password"></div>
+      <button class="btn btn-accent btn-block" type="submit">دخول</button>
+    </form>
+    <p id="loginMsg" class="muted"></p>
+  </div>
+
+  <div id="dashBox" style="display:none">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+      <h2 id="dashTitle" style="margin:4px 0"></h2>
+      <span>
+        <button class="btn btn-outline" id="refreshBtn" type="button">تحديث البيانات</button>
+        <button class="btn btn-danger" id="logoutBtn2" type="button">تسجيل خروج</button>
+      </span>
+    </div>
+    <div id="dashContent"><p class="empty">بنحمّل بياناتك...</p></div>
+  </div>
+</main>
+
+<footer class="site"><div class="container"><p>ACADEMIX — تعلّمها صح © 2026</p></div></footer>
+
+<script>
+const TOKEN_KEY = 'academix-lecturer-token';
+
+document.addEventListener('DOMContentLoaded', async () => {
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.disabled = true; btn.textContent = 'بنتأكد...';
+    const { data, error } = await sb.rpc('lecturer_login', {
+      p_username: $('#lecUsername').value.trim(),
+      p_password: $('#lecPassword').value
+    });
+    btn.disabled = false; btn.textContent = 'دخول';
+    if (error || !data || !data.ok) {
+      $('#loginMsg').textContent = (data && data.error) || 'مقدرناش نسجّل دخولك — جرّب تاني.';
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, data.token);
+    showDash();
+  };
+  $('#refreshBtn').onclick = loadDash;
+  $('#logoutBtn2').onclick = async () => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token) { try { await sb.rpc('lecturer_logout', { p_token: token }); } catch (e) {} }
+    localStorage.removeItem(TOKEN_KEY);
+    $('#dashBox').style.display = 'none';
+    $('#loginBox').style.display = '';
+  };
+
+  if (localStorage.getItem(TOKEN_KEY)) showDash();
+  else $('#loginBox').style.display = '';
+});
+
+function showDash() {
+  $('#loginBox').style.display = 'none';
+  $('#dashBox').style.display = '';
+  loadDash();
+}
+
+async function loadDash() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  const { data, error } = await sb.rpc('lecturer_dashboard', { p_token: token });
+  if (error || !data || !data.ok) {
+    localStorage.removeItem(TOKEN_KEY);
+    $('#dashBox').style.display = 'none';
+    $('#loginBox').style.display = '';
+    $('#loginMsg').textContent = (data && data.error) || 'الجلسة انتهت — سجّل دخول تاني.';
+    return;
+  }
+  $('#dashTitle').textContent = 'أهلاً، ' + data.full_name;
+  const pct = Number(data.commission_percent);
+  let html =
+    '<div class="grid">' +
+    '<div class="card"><h3>إجمالي المبيعات</h3><p class="price">' + fmtEGP(data.total_sales) + '</p><p class="muted small">' + data.total_sales_count + ' عملية بيع مقبولة</p></div>' +
+    '<div class="card"><h3>نسبتك</h3><p class="price">' + pct + '٪</p><p class="muted small">ثابتة على كل حاجتك</p></div>' +
+    '<div class="card"><h3>المستحق لك</h3><p class="price">' + fmtEGP(data.commission_amount) + '</p><p class="muted small">' + pct + '٪ من إجمالي المبيعات</p></div>' +
+    '</div>';
+
+  if (data.courses && data.courses.length) {
+    html += '<h2 style="margin-top:30px">كورساتك</h2>';
+    data.courses.forEach(c => {
+      html += '<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">' + esc(c.title) + '</h3>' +
+        '<p>المشتركين: <b>' + c.subscribers_total + '</b> طالب (منهم <b>' + c.subscribers_active + '</b> اشتراكهم شغال دلوقتي)<br>' +
+        'المبيعات: <b>' + c.sales_count + '</b> عملية بإجمالي <b>' + fmtEGP(c.sales_total) + '</b> — نصيبك منها <b>' + fmtEGP(Math.round(c.sales_total * pct) / 100) + '</b></p>';
+      if (c.lessons && c.lessons.length) {
+        html += '<div class="table-wrap"><table><tr><th>#</th><th>الدرس</th><th>مجاني؟</th><th>عدد اللي خلّصوه</th></tr>' +
+          c.lessons.map((l, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(l.title) + '</td><td>' + (l.is_free ? '✅ مجاني' : '🔒 مدفوع') + '</td><td>' + l.done_count + '</td></tr>').join('') +
+          '</table></div>';
+      } else {
+        html += '<p class="muted small">مفيش دروس في الكورس ده لسه.</p>';
+      }
+      html += '</div>';
+    });
+  }
+
+  if (data.sheets && data.sheets.length) {
+    html += '<h2 style="margin-top:30px">شيتاتك</h2><div class="table-wrap"><table><tr><th>الشيت</th><th>السعر</th><th>عدد المشترين</th><th>عمليات البيع</th><th>إجمالي المبيعات</th><th>نصيبك</th></tr>' +
+      data.sheets.map(s => '<tr><td><b>' + esc(s.title) + '</b></td><td>' + (Number(s.price_egp) > 0 ? fmtEGP(s.price_egp) : 'لسه ما اتحددش') + '</td><td>' + s.buyers + '</td><td>' + s.sales_count + '</td><td>' + fmtEGP(s.sales_total) + '</td><td>' + fmtEGP(Math.round(s.sales_total * pct) / 100) + '</td></tr>').join('') +
+      '</table></div>';
+  }
+
+  if ((!data.courses || !data.courses.length) && (!data.sheets || !data.sheets.length)) {
+    html += '<p class="empty">لسه مفيش كورسات أو شيتات مربوطة بحسابك — تواصل مع إدارة المنصة.</p>';
+  }
+
+  html += '<h2 style="margin-top:30px">آخر عمليات البيع</h2>';
+  html += (data.recent_sales && data.recent_sales.length)
+    ? '<div class="table-wrap"><table><tr><th>التاريخ</th><th>الطالب</th><th>الحاجة</th><th>المبلغ</th><th>نصيبك</th></tr>' +
+      data.recent_sales.map(r => '<tr><td>' + fmtDate(r.created_at) + '</td><td>' + esc(r.student_name) + '</td><td>' + esc(r.item_title) + '</td><td>' + fmtEGP(r.amount_egp) + '</td><td>' + fmtEGP(Math.round(r.amount_egp * pct) / 100) + '</td></tr>').join('') +
+      '</table></div>'
+    : '<p class="empty">مفيش مبيعات مقبولة لسه — أول ما طالب يدفع والأدمن يوافق، العملية هتظهر هنا تلقائياً.</p>';
+
+  $('#dashContent').innerHTML = html;
+}
+</script>
+</body>
+</html>
