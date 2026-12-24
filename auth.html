@@ -55,6 +55,13 @@
       <p class="muted small">بإنك تعمل حساب فأنت موافق على <a href="privacy.html">سياسة الخصوصية وشروط الاستخدام</a>.</p>
     </form>
     <p id="authMsg" class="muted"></p>
+    <div id="confirmBox" style="display:none;background:var(--notice-bg);border:2px solid var(--notice-border);border-radius:12px;padding:16px;margin-top:14px;text-align:center">
+      <p style="margin:0 0 8px;font-size:1.15rem;font-weight:900">📩 بعتنا لك رسالة تأكيد على الإيميل</p>
+      <p style="margin:0 0 8px">الحساب اتعمل بنجاح ✅<br>بعتنا رسالة تأكيد على الإيميل اللي سجّلت بيه:<br><b id="confirmEmail" dir="ltr" style="display:inline-block"></b></p>
+      <p style="margin:0 0 12px">افتح بريدك ودوس لينك التأكيد اللي في الرسالة عشان حسابك يتفعّل، وبعدين ارجع هنا وسجّل دخول بالإيميل وكلمة السر.<br>لو الرسالة مش ظاهرة، شوف في <b>الرسائل غير المرغوبة (Spam)</b> أو <b>العروض الترويجية (Promotions)</b>.</p>
+      <button class="btn btn-outline btn-sm" id="resendBtn" type="button">ما وصلتش؟ ابعت رسالة التأكيد تاني</button>
+      <p id="resendMsg" class="muted small" style="margin:10px 0 0"></p>
+    </div>
     <p class="muted small" style="text-align:center">محاضر في المنصة؟ <a href="lecturer.html">ادخل من هنا</a></p>
   </div>
 </main>
@@ -78,10 +85,37 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (error) toast('مقدرناش ندخّلك بجوجل: ' + error.message, 'err');
   };
 
+  let confirmEmailAddr = '';
+  const showConfirmBox = (email) => {
+    confirmEmailAddr = email;
+    $('#confirmEmail').textContent = email;
+    $('#confirmBox').style.display = '';
+    $('#resendMsg').textContent = '';
+    $('#confirmBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  $('#resendBtn').onclick = async () => {
+    if (!confirmEmailAddr) return;
+    $('#resendBtn').disabled = true;
+    const { error } = await sb.auth.resend({ type: 'signup', email: confirmEmailAddr });
+    $('#resendBtn').disabled = false;
+    $('#resendMsg').textContent = error
+      ? 'مقدرناش نبعت الرسالة دلوقتي، استنى دقيقة وجرّب تاني.'
+      : 'تمام ✅ بعتنا رسالة التأكيد تاني على ' + confirmEmailAddr + ' — شوف بريدك والـSpam.';
+  };
+
   $('#loginForm').onsubmit = async (e) => {
     e.preventDefault();
-    const { error } = await sb.auth.signInWithPassword({ email: $('#loginEmail').value.trim(), password: $('#loginPass').value });
-    if (error) { $('#authMsg').textContent = 'مقدرناش ندخّلك: اتأكد من الإيميل وكلمة السر.'; return; }
+    const email = $('#loginEmail').value.trim();
+    const { error } = await sb.auth.signInWithPassword({ email, password: $('#loginPass').value });
+    if (error) {
+      if (/not confirmed/i.test(error.message || '')) {
+        $('#authMsg').textContent = 'حسابك لسه ما اتأكدش بالإيميل، فمش هتقدر تدخل قبل ما تأكد.';
+        showConfirmBox(email);
+      } else {
+        $('#authMsg').textContent = 'مقدرناش ندخّلك: اتأكد من الإيميل وكلمة السر.';
+      }
+      return;
+    }
     location.href = 'account.html';
   };
 
@@ -99,7 +133,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     if (error) { $('#authMsg').textContent = 'مقدرناش نعمل الحساب: ' + error.message; return; }
     if (data.user && !data.session) {
-      $('#authMsg').textContent = 'الحساب اتعمل! لو محتاج تأكيد إيميل، افتح رسالة التأكيد في بريدك وبعدين سجّل دخول.';
+      $('#authMsg').textContent = '';
+      showConfirmBox(email);
       return;
     }
     location.href = 'account.html';
