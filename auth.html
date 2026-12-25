@@ -96,7 +96,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('#resendBtn').onclick = async () => {
     if (!confirmEmailAddr) return;
     $('#resendBtn').disabled = true;
-    const { error } = await sb.auth.resend({ type: 'signup', email: confirmEmailAddr });
+    const { error } = await sb.auth.resend({
+      type: 'signup',
+      email: confirmEmailAddr,
+      options: { emailRedirectTo: location.origin + location.pathname.replace('auth.html', '') + 'account.html' }
+    });
     $('#resendBtn').disabled = false;
     $('#resendMsg').textContent = error
       ? 'مقدرناش نبعت الرسالة دلوقتي، استنى دقيقة وجرّب تاني.'
@@ -129,7 +133,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const { data, error } = await sb.auth.signUp({
       email,
       password: $('#suPass').value,
-      options: { data: { full_name: name, phone: $('#suPhone').value.trim(), academic_year: year } }
+      options: {
+        data: { full_name: name, phone: $('#suPhone').value.trim(), academic_year: year },
+        emailRedirectTo: location.origin + location.pathname.replace('auth.html', '') + 'account.html'
+      }
     });
     if (error) { $('#authMsg').textContent = 'مقدرناش نعمل الحساب: ' + error.message; return; }
     if (data.user && !data.session) {
