@@ -12,14 +12,22 @@
 header.site .bar{row-gap:6px} nav.main{order:3;width:100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px} nav.main a{white-space:nowrap}
 .hero{padding:44px 0 36px}.hero .cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.hero .btn{font-size:1.05rem;padding:12px 26px}
 .btn-dark{background:#141414;color:#f7c600;border:2px solid #141414} html[data-theme="dark"] .btn-dark{background:#f7c600;color:#141414}
-.searchwrap{max-width:640px;margin:22px auto 0;position:relative;text-align:right}
-.searchwrap input{width:100%;padding:14px 48px 14px 16px;border-radius:14px;border:2px solid #141414;font-size:1.05rem;font-family:inherit;background:#fff;color:#141414}
-.searchwrap .icon{position:absolute;inset-inline-start:16px;top:12px;font-size:1.2rem}
-#searchResults{position:absolute;top:calc(100% + 6px);right:0;left:0;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.25);overflow:hidden;z-index:60;display:none;max-height:60vh;overflow-y:auto}
-#searchResults a{display:flex;justify-content:space-between;gap:10px;padding:12px 16px;color:var(--text);border-bottom:1px solid var(--border)}
-#searchResults a:hover{background:var(--header-hover);text-decoration:none}
-#searchResults .tag{color:var(--muted);font-size:.82rem;white-space:nowrap}
+.searchwrap{max-width:640px;margin:24px auto 0;position:relative;text-align:right}
+.searchwrap input{width:100%;padding:15px 52px 15px 18px;border-radius:var(--radius);border:2px solid var(--accent);font-size:1.05rem;font-family:'Cairo',Tahoma,Arial,sans-serif;font-weight:600;background:var(--input-bg);color:var(--text);box-shadow:0 10px 28px rgba(20,20,20,.18);outline:none;transition:border-color .15s,box-shadow .15s}
+.searchwrap input::placeholder{color:var(--muted);font-weight:600}
+.searchwrap input:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(247,198,0,.35),0 10px 28px rgba(20,20,20,.18)}
+.searchwrap input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+.searchwrap .icon{position:absolute;inset-inline-start:17px;top:50%;transform:translateY(-50%);display:flex;color:var(--link);pointer-events:none}
+.searchwrap .icon svg{width:22px;height:22px}
+html[data-theme="dark"] .searchwrap .icon{color:var(--accent)}
+html[data-theme="dark"] .searchwrap input{box-shadow:0 10px 28px rgba(0,0,0,.55)}
+#searchResults{position:absolute;top:calc(100% + 8px);right:0;left:0;background:var(--card);color:var(--text);border:1.5px solid var(--border);border-radius:var(--radius);box-shadow:0 18px 40px rgba(0,0,0,.28);overflow:hidden;z-index:60;display:none;max-height:60vh;overflow-y:auto}
+#searchResults a{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 16px;color:var(--text);font-weight:700;border-bottom:1px solid var(--border)}
+#searchResults a:last-child{border-bottom:none}
+#searchResults a:hover,#searchResults a:focus{background:rgba(247,198,0,.16);text-decoration:none}
+#searchResults .tag{color:var(--ghost-text);background:var(--ghost-bg);border-radius:20px;padding:2px 10px;font-size:.8rem;font-weight:700;white-space:nowrap}
 #searchResults .none{padding:16px;color:var(--muted);text-align:center}
+@media(max-width:640px){.searchwrap input{font-size:1rem;padding:14px 48px 14px 14px}}
 .quicknav{display:flex;gap:8px;overflow-x:auto;padding:14px 16px;max-width:1100px;margin:0 auto}
 .quicknav a{white-space:nowrap;border:1.5px solid var(--accent);border-radius:20px;padding:6px 14px;color:var(--text);font-weight:700}
 .section{padding:44px 0 8px;scroll-margin-top:110px}.section h2{border-inline-start:5px solid var(--accent);padding-inline-start:10px}
@@ -37,12 +45,12 @@ header.site .bar{row-gap:6px} nav.main{order:3;width:100%;overflow-x:auto;flex-w
 <h1>ACADEMIX — تعلّمها صح</h1>
 <p>منصة كورسات المساحة: ميزان، توتال ستيشن، GPS/GNSS — شرح عملي خطوة بخطوة، وأول درس في كل كورس مجاني.</p>
 <div class="cta"><a class="btn btn-dark" href="#courses">ابدأ بالاشتراك</a><a class="btn btn-outline" href="#quiz">جرّب بنك الأسئلة مجانًا</a></div>
-<div class="searchwrap"><span class="icon">🔍</span>
+<div class="searchwrap"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
 <input id="siteSearch" type="search" placeholder="دوّر على اللي محتاجه… ميزان، خرائط رقمية، GPS، شيت" autocomplete="off" aria-label="بحث في الموقع">
 <div id="searchResults"></div></div>
 </div></section>
 <nav class="quicknav" aria-label="تنقل سريع">
-<a href="#courses">📚 الكورسات</a><a href="#quiz">📝 بنك الأسئلة</a><a href="digital-maps.html">🗺️ خرائط رقمية</a><a href="#sims">🎮 المحاكيات</a><a href="#calculators">🧮 الحاسبات</a><a href="#sheets">📊 الشيتات</a><a href="#training">🏗️ التدريب</a><a href="#how">❓ إزاي تشترك؟</a>
+<a href="#courses">📚 الكورسات</a><a href="#quiz">📝 بنك الأسئلة</a><a href="quiz.html?cat=dm-bank">🗺️ خرائط رقمية</a><a href="#sims">🎮 المحاكيات</a><a href="#calculators">🧮 الحاسبات</a><a href="#sheets">📊 الشيتات</a><a href="#training">🏗️ التدريب</a><a href="#how">❓ إزاي تشترك؟</a>
 </nav>
 <main class="container">
 <section class="section" id="courses">
@@ -52,12 +60,12 @@ header.site .bar{row-gap:6px} nav.main{order:3;width:100%;overflow-x:auto;flex-w
   </section>
 <section class="section" id="quiz">
     <h2>اختبر نفسك — بنك الأسئلة</h2>
-    <p class="muted">30 سؤال اختيار من متعدد في الميزان والتوتال ستيشن والـGPS — مع التصحيح الفوري والشرح بعد كل سؤال، من غير تسجيل دخول ومجاني.</p>
+    <p class="muted">339 سؤال في بنك واحد: ميزان وتوتال ستيشن وGPS وخرائط رقمية — مع التصحيح الفوري والشرح بعد كل سؤال، من غير تسجيل دخول ومجاني.</p>
     <div class="grid">
       <div class="card">
         <div class="cover"><img src="images/cover-quiz.jpg" alt="بنك الأسئلة الكامل"></div>
         <h3>بنك الأسئلة الكامل</h3>
-        <p class="muted">30 سؤال — 10 ميزان، 10 توتال ستيشن، 10 GPS/GNSS. اختار قسم أو حلّهم كلهم.</p>
+        <p class="muted">339 سؤال — 10 ميزان، 10 توتال ستيشن، 10 GPS/GNSS، و309 خرائط رقمية. اختار قسم أو حلّهم كلهم.</p>
         <div class="actions"><a class="btn btn-accent" href="quiz.html">ابدأ الاختبار</a></div>
       </div>
     </div>
@@ -65,7 +73,7 @@ header.site .bar{row-gap:6px} nav.main{order:3;width:100%;overflow-x:auto;flex-w
       <a class="btn btn-outline" href="quiz.html?cat=level">📐 أسئلة الميزان</a>
       <a class="btn btn-outline" href="quiz.html?cat=total">🎯 أسئلة التوتال</a>
       <a class="btn btn-outline" href="quiz.html?cat=gps">🛰️ أسئلة الـGPS</a>
-      <a class="btn btn-outline" href="digital-maps.html">🗺️ بنك خرائط رقمية — 309 سؤال مجاني</a>
+      <a class="btn btn-outline" href="quiz.html?cat=dm-bank">🗺️ بنك خرائط رقمية — 309 سؤال مجاني</a>
     </div>
   </section>
 <section class="section" id="sims">
@@ -162,11 +170,13 @@ header.site .bar{row-gap:6px} nav.main{order:3;width:100%;overflow-x:auto;flex-w
 <script>
 const SEARCH_INDEX=[
 {t:'الكورسات المتاحة',tag:'كورسات',u:'#courses',k:'كورس كورسات اشتراك ميزان توتال gps خرائط طبوغرافية مبادئ مساحة'},
-{t:'بنك الأسئلة الكامل — 30 سؤال',tag:'بنك أسئلة مجاني',u:'quiz.html',k:'اسئلة اختبار ميزان توتال gps'},
+{t:'بنك الأسئلة الكامل — 339 سؤال',tag:'بنك أسئلة مجاني',u:'quiz.html',k:'اسئلة اختبار ميزان توتال gps خرائط رقمية'},
 {t:'أسئلة الميزان',tag:'بنك أسئلة مجاني',u:'quiz.html?cat=level',k:'ميزان اسئلة اختبار'},
 {t:'أسئلة التوتال',tag:'بنك أسئلة مجاني',u:'quiz.html?cat=total',k:'توتال ستيشن اسئلة اختبار'},
 {t:'أسئلة الـGPS',tag:'بنك أسئلة مجاني',u:'quiz.html?cat=gps',k:'gps gnss اسئلة اختبار'},
-{t:'بنك خرائط رقمية — 309 سؤال مجاني',tag:'بنك أسئلة مجاني',u:'digital-maps.html',k:'خرائط رقمية اسئلة امتحانات سابقة بنك افكار'},
+{t:'بنك خرائط رقمية — 309 سؤال مجاني',tag:'بنك أسئلة مجاني',u:'quiz.html?cat=dm-bank',k:'خرائط رقمية اسئلة امتحانات سابقة بنك افكار'},
+{t:'خرائط رقمية: امتحانات سابقة — 77 سؤال',tag:'بنك أسئلة مجاني',u:'quiz.html?cat=dm-exams',k:'خرائط رقمية امتحانات سابقة اسئلة'},
+{t:'خرائط رقمية: أسئلة أفكار — 57 سؤال',tag:'بنك أسئلة مجاني',u:'quiz.html?cat=dm-ideas',k:'خرائط رقمية اسئلة افكار'},
 {t:'محاكاة جهاز الميزان',tag:'محاكي مجاني',u:'sim-level.html',k:'محاكاة محاكي ميزان قامة فقاعة'},
 {t:'محاكاة التوتال ستيشن',tag:'محاكي مجاني',u:'sim-total.html',k:'محاكاة محاكي توتال زوايا مسافات'},
 {t:'محاكاة GPS / GNSS',tag:'محاكي مجاني',u:'sim-gps.html',k:'محاكاة محاكي gps اقمار rtk pdop'},
