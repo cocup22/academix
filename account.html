@@ -16,7 +16,7 @@
 <header class="site">
   <div class="bar">
     <a class="logo" href="index.html">ACADEMIX<span>.</span></a>
-    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a></nav>
+    <nav class="main"><a href="index.html">الرئيسية</a><a href="index.html#courses">الكورسات</a><a href="index.html#quiz">بنك الأسئلة</a></nav>
     <div id="authArea"></div>
     <button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 داكن</button>
   </div>
@@ -143,7 +143,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }).join('') + '</div>';
   }
 
-  box.innerHTML = profileHtml + subsHtml + sheetsHtml + reqsHtml + offHtml + compHtml;
+  const banksHtml = '<h2 style="margin-top:30px">بنوك الأسئلة</h2><div class="grid">' +
+    '<div class="card"><h3>🗺️ بنك خرائط رقمية</h3><p class="muted small">309 سؤال — امتحانات سابقة وبنك أسئلة وأسئلة أفكار، بتصحيح فوري. مجاني.</p><div class="actions"><a class="btn btn-primary" href="digital-maps.html">ابدأ الحل</a></div></div>' +
+    '<div class="card"><h3>📐 بنك أسئلة المساحة</h3><p class="muted small">30 سؤال ميزان وتوتال ستيشن وGPS بتصحيح فوري وشرح. مجاني.</p><div class="actions"><a class="btn btn-outline" href="quiz.html">ابدأ الحل</a></div></div></div>';
+  box.innerHTML = profileHtml + subsHtml + banksHtml + sheetsHtml + reqsHtml + offHtml + compHtml;
 
   const pfSave = $('#pfSave');
   if (pfSave) pfSave.onclick = async () => {
